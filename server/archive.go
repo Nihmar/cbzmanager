@@ -292,8 +292,8 @@ func (a *App) info(p string, st fs.FileInfo) (*Info, error) {
 	i = &Info{etag: etagOf(st), Wide: -1, Cover: -1, Problems: []Problem{}}
 	ar, err := openArchive(p)
 	if err != nil {
-		if errors.Is(err, fs.ErrNotExist) || errors.Is(err, fs.ErrPermission) {
-			return nil, err // says nothing about the file itself
+		if diskError(err) {
+			return nil, err
 		}
 		i.Problems = append(i.Problems, Problem{Error: errText(err)})
 		return i, a.saveInfo(p, i)
@@ -310,6 +310,13 @@ func (a *App) info(p string, st fs.FileInfo) (*Info, error) {
 		i.Problems = append(i.Problems, Problem{Error: "noimages"})
 	}
 	return i, a.saveInfo(p, i)
+}
+
+// diskError tells a disk or a share that does not answer from a damaged file:
+// it says nothing about the file, so it must not be remembered as its problem.
+func diskError(err error) bool {
+	var disk *fs.PathError
+	return errors.As(err, &disk)
 }
 
 // errText turns the common failures into codes the interface can translate.

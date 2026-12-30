@@ -8,7 +8,6 @@ import (
 	"image/gif"
 	"image/jpeg"
 	"io"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -83,14 +82,16 @@ func (t *task) inspect(p string) ([]Problem, error) {
 	bad := []Problem{}
 	ar, err := openArchive(p)
 	if err != nil {
-		if errors.Is(err, fs.ErrNotExist) || errors.Is(err, fs.ErrPermission) {
+		if diskError(err) {
 			return nil, err
 		}
 		return append(bad, Problem{Error: errText(err)}), nil
 	}
 	defer ar.Close()
 	if isCBR(p) {
-		if err := ar.load(); err != nil {
+		if err := ar.load(); diskError(err) {
+			return nil, err
+		} else if err != nil {
 			return append(bad, Problem{Error: errText(err)}), nil
 		}
 	}
@@ -100,7 +101,9 @@ func (t *task) inspect(p string) ([]Problem, error) {
 	}
 	for _, e := range ar.entries { // the rest only has to be readable
 		if !isImage(e.name) {
-			if _, err := e.bytes(); err != nil {
+			if _, err := e.bytes(); diskError(err) {
+				return nil, err
+			} else if err != nil {
 				bad = append(bad, Problem{Name: e.name, Error: errText(err)})
 			}
 		}
@@ -111,9 +114,8 @@ func (t *task) inspect(p string) ([]Problem, error) {
 		if err == nil {
 			err = checkImage(data, t.Deep)
 		}
-		var disk *fs.PathError
-		if errors.As(err, &disk) {
-			return err // the share went away: says nothing about the file
+		if diskError(err) {
+			return err
 		}
 		errs[i] = err
 		return nil

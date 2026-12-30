@@ -178,3 +178,33 @@ func TestHealth(t *testing.T) {
 		}
 	}
 }
+
+// Folders named like archives open well and fail when they are read, which is
+// how a share that goes away behaves.
+func TestDiskErrorsAreNotProblemsOfTheFile(t *testing.T) {
+	root := t.TempDir()
+	a := testApp(t, root)
+	startLanes(t, a)
+	for _, name := range []string{"S - 0001.cbz", "S - 0002.cbr"} {
+		p := filepath.Join(root, "S", name)
+		writeCBZ(t, filepath.Join(p, "x"), nil)
+		st, err := os.Stat(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if i, err := a.info(p, st); err == nil {
+			t.Errorf("info: %+v", i)
+		}
+		id, err := a.enqueue("validate", "", name, []string{p}, Params{Deep: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if r := waitJob(t, a, id); r[0].state != "error" || len(r[0].Problems) != 0 {
+			t.Errorf("validate: %+v", r)
+		}
+	}
+	var n int
+	if a.db.QueryRow(`SELECT COUNT(*) FROM info`).Scan(&n); n != 0 {
+		t.Errorf("%d results were stored", n)
+	}
+}

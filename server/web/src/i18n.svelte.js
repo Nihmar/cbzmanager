@@ -97,6 +97,7 @@ const words = {
   damagedInside: ['chapters have damaged pages:', 'capitoli hanno pagine corrotte:'], create: ['Create', 'Crea'], noChapters: ['No chapters to merge here.', 'Qui non ci sono capitoli da unire.'],
   state_finishing: ['finishing', 'ultimi passi'], note_undone: ['not kept', 'non conservato'], job_undone: ['Undone merge', 'Unione annullata'], job_interrupted: ['Interrupted write', 'Scrittura interrotta'],
   err_unsupported: ['A rare kind of JPEG that can be read but not changed here.', 'Un tipo raro di JPEG, che qui si può leggere ma non modificare.'],
+  err_nestedlibrary: ['A library cannot contain another one: remove the other first.', 'Una libreria non può contenerne un’altra: togli prima l’altra.'],
   err_volumekept: ['Some chapters are no longer in the trash, so the volumes that contain them stay.', 'Alcuni capitoli non sono più nel cestino, quindi i volumi che li contengono restano.'],
   err_fewchapters: ['Not enough chapters for a full volume.', 'Non ci sono abbastanza capitoli per un volume intero.'], err_undone: ['Nothing was merged: the chapters are where they were.', 'Nessuna unione: i capitoli sono rimasti dov’erano.'], err_badxml: ['ComicInfo.xml cannot be read', 'ComicInfo.xml illeggibile'],
 

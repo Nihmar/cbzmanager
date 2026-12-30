@@ -213,6 +213,10 @@ func (a *App) addLibrary(dir string) error {
 	if inside(dir, a.dataDir) {
 		return errors.New("the data folder must be outside the library")
 	}
+	// The index has one row per file: two libraries would fight over it.
+	if slices.ContainsFunc(a.Settings().Libraries, func(l string) bool { return l != dir && (inside(l, dir) || inside(dir, l)) }) {
+		return userError("nestedlibrary")
+	}
 	return a.update(func(s *Settings) {
 		if !slices.Contains(s.Libraries, dir) {
 			s.Libraries = append(s.Libraries, dir)

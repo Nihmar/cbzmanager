@@ -2,6 +2,7 @@ package main
 
 import (
 	"archive/zip"
+	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -206,5 +207,40 @@ func TestDiskErrorsAreNotProblemsOfTheFile(t *testing.T) {
 	var n int
 	if a.db.QueryRow(`SELECT COUNT(*) FROM info`).Scan(&n); n != 0 {
 		t.Errorf("%d results were stored", n)
+	}
+}
+
+func TestLibrariesMustNotOverlap(t *testing.T) {
+	a, root := testLibrary(t)
+	other := t.TempDir()
+	if err := a.addLibrary(filepath.Join(root, "Akira")); !errors.Is(err, userError("nestedlibrary")) {
+		t.Errorf("a folder inside a library: %v", err)
+	}
+	for _, p := range []string{root, other, other} { // again is no mistake
+		if err := a.addLibrary(p); err != nil {
+			t.Error(err)
+		}
+	}
+	if err := a.addLibrary(filepath.Join(root, "none")); err == nil {
+		t.Error("a folder that does not exist")
+	}
+	if err := a.addLibrary(filepath.Join(root, "2026_errors.txt")); err == nil {
+		t.Error("a file is no library")
+	}
+	mustScan(t, a)
+	if err := a.removeLibrary(root); err != nil {
+		t.Fatal(err)
+	}
+	if l := a.Settings().Libraries; len(l) != 1 || l[0] != other {
+		t.Errorf("%v", l)
+	}
+	if s, _ := a.Series(); len(s) != 0 {
+		t.Errorf("series of a removed library: %+v", s)
+	}
+	if err := a.addLibrary(filepath.Join(root, "Akira")); err != nil {
+		t.Errorf("nothing overlaps any more: %v", err)
+	}
+	if err := a.addLibrary(root); !errors.Is(err, userError("nestedlibrary")) {
+		t.Errorf("a folder around a library: %v", err)
 	}
 }

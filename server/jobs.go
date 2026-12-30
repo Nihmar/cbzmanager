@@ -150,6 +150,7 @@ func init() { // the functions refer back to the map
 		"delete":    {run: deletePages, accepts: isCBZ, files: 4},
 		"metadata":  {run: writeInfo, accepts: isCBZ, files: 6},
 		"merge":     {run: mergeVolume, files: 4, after: afterMerge},
+		"covers":    {run: findCovers, files: 2},
 	}
 }
 
@@ -371,7 +372,7 @@ func (a *App) work(ctx context.Context, lane string) {
 			select {
 			case <-ctx.Done():
 			case <-a.wake[lane]:
-			case <-time.After(time.Minute):
+			case <-time.After(5 * time.Second): // the command line may have added one
 			}
 		}
 	}
@@ -462,7 +463,7 @@ func (a *App) runJob(ctx context.Context, j *Job) error {
 	}
 feed:
 	for _, i := range todo {
-		for j.Lane == "night" && !a.nightTime() {
+		for j.Lane == "night" && !a.nightTime(time.Now()) {
 			l.wait(a, true)
 			select {
 			case <-ctx.Done():
@@ -471,6 +472,11 @@ feed:
 			}
 		}
 		l.wait(a, false)
+		// The command line cancels from another process.
+		var state string
+		if a.db.QueryRow(`SELECT state FROM jobs WHERE id = ?`, j.ID).Scan(&state); state != "running" && state != "finishing" {
+			cancel()
+		}
 		select {
 		case <-ctx.Done():
 			break feed
@@ -573,9 +579,9 @@ func codeOf(err error) string {
 
 // nightTime reports whether unattended work may run now: in the night hours,
 // and not while the user's own jobs are running.
-func (a *App) nightTime() bool {
+func (a *App) nightTime(now time.Time) bool {
 	s := a.Settings()
-	h := time.Now().Hour()
+	h := now.Hour()
 	in := s.NightFrom == s.NightTo || h >= s.NightFrom && h < s.NightTo
 	if s.NightFrom > s.NightTo {
 		in = h >= s.NightFrom || h < s.NightTo

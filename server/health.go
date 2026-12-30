@@ -10,6 +10,7 @@ type Issue struct {
 	Name     string    `json:"name"`
 	Problems []Problem `json:"problems,omitempty"`
 	Count    int       `json:"count,omitempty"`
+	Volumes  int       `json:"volumes,omitempty"` // recognised by their covers
 }
 
 type issues struct {
@@ -21,13 +22,15 @@ type issues struct {
 func (a *App) health() (any, error) {
 	const limit = 500
 	lists := map[string]string{
-		"damaged": `SELECT files.path, problems, 0 FROM files JOIN info USING (path) WHERE problems <> '[]' ORDER BY files.path`,
-		"backup":  `SELECT path, '[]', 0 FROM files WHERE kind = 'backup' ORDER BY path`,
-		"names":   `SELECT path, '[]', 0 FROM files WHERE kind = 'other' ORDER BY path`,
-		"cbr":     `SELECT path, '[]', 0 FROM files WHERE lower(path) LIKE '%.cbr' ORDER BY path`,
-		"wide":    `SELECT files.path, '[]', 0 FROM files JOIN info USING (path) WHERE wide = 1 AND kind = 'volume' ORDER BY files.path`,
-		"merge": `SELECT series, '[]', SUM(kind = 'chapter') AS n FROM files GROUP BY series
-			HAVING n >= ` + "(SELECT ifnull(json_extract((SELECT value FROM meta WHERE key = 'settings'), '$.perVolume'), 7))" + ` ORDER BY n DESC`,
+		"damaged": `SELECT files.path, problems, 0, 0 FROM files JOIN info USING (path) WHERE problems <> '[]' ORDER BY files.path`,
+		"backup":  `SELECT path, '[]', 0, 0 FROM files WHERE kind = 'backup' ORDER BY path`,
+		"names":   `SELECT path, '[]', 0, 0 FROM files WHERE kind = 'other' ORDER BY path`,
+		"cbr":     `SELECT path, '[]', 0, 0 FROM files WHERE lower(path) LIKE '%.cbr' ORDER BY path`,
+		"wide":    `SELECT files.path, '[]', 0, 0 FROM files JOIN info USING (path) WHERE wide = 1 AND kind = 'volume' ORDER BY files.path`,
+		"merge": `SELECT m.series, '[]', n, ifnull(json_array_length(sizes), 0)
+			FROM (SELECT series, SUM(kind = 'chapter') AS n FROM files GROUP BY series) m
+			LEFT JOIN suggestions s ON s.series = m.series AND s.chapters = n
+			WHERE n >= ` + "(SELECT ifnull(json_extract((SELECT value FROM meta WHERE key = 'settings'), '$.perVolume'), 7))" + ` ORDER BY n DESC`,
 	}
 	out := map[string]issues{}
 	for name, q := range lists {
@@ -43,7 +46,7 @@ func (a *App) health() (any, error) {
 		for rows.Next() {
 			var i Issue
 			var js string
-			if err := rows.Scan(&i.Path, &js, &i.Count); err != nil {
+			if err := rows.Scan(&i.Path, &js, &i.Count, &i.Volumes); err != nil {
 				rows.Close()
 				return nil, err
 			}

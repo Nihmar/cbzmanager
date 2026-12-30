@@ -2,6 +2,7 @@ package main
 
 import (
 	"cmp"
+	"context"
 	"crypto/sha256"
 	"errors"
 	"fmt"
@@ -201,12 +202,11 @@ func inRange(chapters []chapter, from, to int) []chapter {
 	return slices.DeleteFunc(slices.Clone(chapters), func(c chapter) bool { return c.Number < from || c.Number > to })
 }
 
-func (a *App) enqueueMerge(dir string, plan *MergePlan, cores int) (int64, error) {
-	var targets []string
+func (plan *MergePlan) targets(dir string) (out []string) {
 	for _, v := range plan.Volumes {
-		targets = append(targets, filepath.Join(dir, fmt.Sprintf("%s V%03d.cbz", plan.Series, v.Number)))
+		out = append(out, filepath.Join(dir, fmt.Sprintf("%s V%03d.cbz", plan.Series, v.Number)))
 	}
-	return a.enqueue("merge", "user", plan.Series, targets, Params{Cores: cores, Merge: plan})
+	return out
 }
 
 // mergeVolume writes one volume. Its chapters are looked after later, when all
@@ -316,7 +316,7 @@ func (a *App) undoMerge(id string) (int, error) {
 }
 
 // covers finds the chapters that seem to start with the cover of a volume.
-func (a *App) covers(dir string, chapters []chapter) []bool {
+func (a *App) covers(ctx context.Context, dir string, chapters []chapter) []bool {
 	out := make([]bool, len(chapters))
 	var wg sync.WaitGroup
 	slots := make(chan struct{}, 16)
@@ -324,6 +324,9 @@ func (a *App) covers(dir string, chapters []chapter) []bool {
 		wg.Go(func() {
 			slots <- struct{}{}
 			defer func() { <-slots }()
+			if ctx.Err() != nil {
+				return
+			}
 			p := filepath.Join(dir, c.Name)
 			if _, err := a.Thumb(p, coverPage); err != nil {
 				return
@@ -369,10 +372,7 @@ func (a *App) mergePreview(r *http.Request) (any, error) {
 	all := mergeSeries(names)
 	series := q.Get("series")
 	if series == "" && len(all) > 0 {
-		series = all[0]
-		if slices.Contains(all, filepath.Base(dir)) {
-			series = filepath.Base(dir)
-		}
+		series = mainSeries(names, dir)
 	}
 	chapters := collectChapters(names, series)
 	count, highest := volumesOf(names, series)
@@ -407,7 +407,7 @@ func (a *App) mergeCovers(r *http.Request) (any, error) {
 		return nil, err
 	}
 	chapters := collectChapters(names, r.URL.Query().Get("series"))
-	covers := a.covers(dir, chapters)
+	covers := a.covers(r.Context(), dir, chapters)
 	return map[string]any{"covers": covers, "sizes": suggest(covers)}, nil
 }
 
@@ -443,7 +443,7 @@ func (a *App) startMerge(r *http.Request) (any, error) {
 	if in.Sources == "delete" || in.Sources == "keep" {
 		plan.Sources = in.Sources
 	}
-	id, err := a.enqueueMerge(dir, plan, in.Cores)
+	id, err := a.enqueue("merge", "user", plan.Series, plan.targets(dir), Params{Cores: in.Cores, Merge: plan})
 	return map[string]int64{"id": id}, err
 }
 

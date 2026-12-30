@@ -51,7 +51,7 @@
               <td class="name"><strong>{r.name}</strong></td>
               <td class="muted">
                 {#if tab === 'damaged'}{r.problems.slice(0, 3).map(problemText).join('; ')}{r.problems.length > 3 ? ` (+${r.problems.length - 3})` : ''}
-                {:else if tab === 'merge'}{count(r.count, 'chapter', 'chapters')}
+                {:else if tab === 'merge'}{count(r.count, 'chapter', 'chapters')}{r.volumes ? ` · ${t('coversFound')}: ${count(r.volumes, 'volume', 'volumes')}` : ''}
                 {:else}{t('detail_' + tab)}{/if}
               </td>
               <td><div class="row">

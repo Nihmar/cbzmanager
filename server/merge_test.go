@@ -96,7 +96,7 @@ func TestMerge(t *testing.T) {
 	// The server stopped after writing the first volume, before noting it: the
 	// file is there already, and equal to what the job will make.
 	os.Rename(filepath.Join(dir, "S - 0006.cbz"), filepath.Join(dir, "x"))
-	id, err := a.enqueueMerge(dir, plan, 0)
+	id, err := enqueueMerge(a, dir, plan, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -110,7 +110,7 @@ func TestMerge(t *testing.T) {
 	}
 	os.WriteFile(filepath.Join(dir, "S V001.cbz"), data, 0o644)
 	startLanes(t, a)
-	id, err = a.enqueueMerge(dir, plan, 0)
+	id, err = enqueueMerge(a, dir, plan, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -167,7 +167,7 @@ func TestMergeIsAllOrNothing(t *testing.T) {
 	stop := startLanes(t, a)
 
 	os.WriteFile(filepath.Join(dir, "S V003.cbz"), []byte("not ours"), 0o644)
-	id, _ := a.enqueueMerge(dir, plan, 0)
+	id, _ := enqueueMerge(a, dir, plan, 0)
 	waitJob(t, a, id)
 	if read(t, filepath.Join(dir, "S V003.cbz")) != "not ours" {
 		t.Error("an existing volume was touched")
@@ -177,7 +177,7 @@ func TestMergeIsAllOrNothing(t *testing.T) {
 
 	good := plan.Volumes[2].Etags[1]
 	plan.Volumes[2].Etags[1] = "changed"
-	id, _ = a.enqueueMerge(dir, plan, 0)
+	id, _ = enqueueMerge(a, dir, plan, 0)
 	waitJob(t, a, id)
 	check("a chapter changed")
 	if j, _ := a.jobs(`id = ?`, id); j[0].Counts.Error != "undone" {
@@ -202,7 +202,7 @@ func TestMergeIsAllOrNothing(t *testing.T) {
 	operations["merge"] = slow
 	stop = startLanes(t, a)
 	defer stop() // before the map changes again
-	id, _ = a.enqueueMerge(dir, plan, 0)
+	id, _ = enqueueMerge(a, dir, plan, 0)
 	<-reached
 	if _, err := os.Stat(filepath.Join(dir, "S V002.cbz")); err != nil {
 		t.Error("the second volume should exist by now")
@@ -269,4 +269,8 @@ func TestComicInfo(t *testing.T) {
 	if _, err := parseComicInfo([]byte("nonsense")); err == nil {
 		t.Error("nonsense must be refused")
 	}
+}
+
+func enqueueMerge(a *App, dir string, plan *MergePlan, cores int) (int64, error) {
+	return a.enqueue("merge", "user", plan.Series, plan.targets(dir), Params{Cores: cores, Merge: plan})
 }

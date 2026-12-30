@@ -65,11 +65,14 @@ type Settings struct {
 	TrashGB   int      `json:"trashGB"`   // 0 = no limit
 	NightFrom int      `json:"nightFrom"` // hours in which unattended jobs run
 	NightTo   int      `json:"nightTo"`
+
+	NightCheck  bool `json:"nightCheck"`  // read the files never checked completely
+	NightCovers bool `json:"nightCovers"` // look for volume covers among the chapters
 }
 
 func defaultSettings() Settings {
 	return Settings{Cores: min(runtime.NumCPU(), 8), MemoryMB: 2048, Rescan: 30, Quality: 75, PerVolume: 7,
-		TrashDays: 30, NightFrom: 1, NightTo: 7}
+		TrashDays: 30, NightFrom: 1, NightTo: 7, NightCheck: true, NightCovers: true}
 }
 
 func (s *Settings) clean() {
@@ -98,6 +101,7 @@ type App struct {
 	changes  atomic.Int64 // grows whenever files on disk changed
 	rev      atomic.Int64 // grows whenever a job moved
 
+	release func() // gives up the lock on the data folder
 	web     *internet
 	locks   sync.Map // path -> *sync.Mutex
 	running map[int64]*live
@@ -126,6 +130,13 @@ func openApp(dataDir string, allow []string) (*App, error) {
 	return a, nil
 }
 
+func (a *App) close() {
+	if a.release != nil {
+		a.release()
+	}
+	a.db.Close()
+}
+
 func (a *App) prepare(allow []string) error {
 	var v int
 	if err := a.db.QueryRow(`PRAGMA user_version`).Scan(&v); err != nil {
@@ -136,7 +147,7 @@ func (a *App) prepare(allow []string) error {
 			return err
 		}
 	}
-	if _, err := a.db.Exec(schema + trashSchema + jobSchema + editSchema); err != nil {
+	if _, err := a.db.Exec(schema + trashSchema + jobSchema + editSchema + nightSchema); err != nil {
 		return err
 	}
 	for _, d := range allow {

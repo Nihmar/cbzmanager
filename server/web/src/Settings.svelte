@@ -74,6 +74,9 @@
         <label class="field grow">{t('fromHour')} <input type="number" min="0" max="23" bind:value={s.nightFrom} /></label>
         <label class="field grow">{t('toHour')} <input type="number" min="0" max="23" bind:value={s.nightTo} /></label>
       </div>
+      <label class="check"><input type="checkbox" bind:checked={s.nightCheck} /> {t('nightCheck')}</label>
+      <label class="check"><input type="checkbox" bind:checked={s.nightCovers} /> {t('nightCovers')}</label>
+      <p class="muted small">{t('nightHint')}</p>
     </section>
 
     <section class="card col">

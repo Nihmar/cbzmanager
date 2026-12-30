@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"runtime/debug"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -29,17 +30,31 @@ func (l *list) Set(s string) error { *l = append(*l, s); return nil }
 
 func main() {
 	log.SetFlags(log.Ldate | log.Ltime)
-	conf, _ := os.UserConfigDir()
+	dataDir := os.Getenv("CBZMANAGER_DATA")
+	if dataDir == "" {
+		conf, _ := os.UserConfigDir()
+		dataDir = filepath.Join(conf, "cbzmanager", "server")
+	}
+	if len(os.Args) > 1 {
+		switch first := os.Args[1]; {
+		case first == "--version":
+			fmt.Println("cbzmanager " + version)
+			return
+		case first == "help":
+			os.Args[1] = "--help"
+		case !strings.HasPrefix(first, "-"):
+			os.Exit(runCommand(os.Args[1:], dataDir, os.Stdout, os.Stderr))
+		}
+	}
 	var libraries, allow list
 	flag.Var(&libraries, "library", "folder with one subfolder per series; may be repeated and is remembered")
 	flag.Var(&allow, "allow", "other folder that may be opened from the browser; may be repeated (default: your home)")
-	data := flag.String("data", filepath.Join(conf, "cbzmanager", "server"), "folder for the index and settings")
+	data := flag.String("data", dataDir, "folder for the index and settings (also CBZMANAGER_DATA)")
 	listen := flag.String("listen", ":7777", "address to listen on")
 	flag.Usage = func() {
-		log.SetFlags(0)
-		log.Print("usage: cbzmanager [-library DIR] [-allow DIR] [-data DIR] [-listen ADDR]\n",
-			"CBZMANAGER_PASSWORD sets the password; without it one is generated on the first start.\n")
+		fmt.Fprint(flag.CommandLine.Output(), usage)
 		flag.PrintDefaults()
+		fmt.Fprintln(flag.CommandLine.Output(), "\nCBZMANAGER_PASSWORD sets the password; without it one is generated on the first start.")
 	}
 	flag.Parse()
 	if flag.NArg() > 0 {
@@ -62,7 +77,12 @@ func run(libraries, allow []string, data, listen, password string) error {
 	if err != nil {
 		return err
 	}
-	defer a.db.Close()
+	defer a.close()
+	if own, err := a.takeOver(); err != nil {
+		return err
+	} else if !own {
+		return fmt.Errorf("another cbzmanager is using %s", a.dataDir)
+	}
 	for _, l := range libraries {
 		if err := a.addLibrary(l); err != nil {
 			return err
@@ -84,9 +104,6 @@ func run(libraries, allow []string, data, listen, password string) error {
 	srv := &http.Server{Handler: newHandler(a, auth), ReadHeaderTimeout: 10 * time.Second}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	if err := errors.Join(a.recover(), a.dropPartial()); err != nil {
-		return err
-	}
 	var busy sync.WaitGroup
 	busy.Go(func() { a.every(ctx) })
 	for lane := range a.wake {
@@ -121,6 +138,9 @@ func (a *App) every(ctx context.Context) {
 				log.Print(err)
 			}
 			tidied = time.Now()
+		}
+		if err := a.nightly(time.Now()); err != nil {
+			log.Print(err)
 		}
 		select {
 		case <-ctx.Done():

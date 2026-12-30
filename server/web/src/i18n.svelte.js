@@ -82,6 +82,22 @@ const words = {
 
   allRows: ['All', 'Tutti'], fileHead: ['File', 'File'], seriesHead: ['Series', 'Serie'], whenHead: ['When', 'Quando'],
 
+  // Merging.
+  mergeTitle: ['Merge into volumes', 'Unisci in volumi'], mergeSub: ['a preview of what will be written', 'anteprima di quello che verrà scritto'],
+  howToDivide: ['How to divide', 'Come dividere'], fixed: ['Fixed amount', 'Quantità fissa'], fixedHint: ['The same number of chapters in every volume', 'Lo stesso numero di capitoli per ogni volume'],
+  custom: ['Custom sequence', 'Sequenza personalizzata'], customHint: ['You decide where each volume ends', 'Decidi tu dove finisce ogni volume'],
+  fromChapter: ['From chapter', 'Dal capitolo'], toChapter: ['To chapter', 'Al capitolo'], forceRest: ['Put leftovers in the last volume', 'Metti gli avanzi nell’ultimo volume'],
+  sequenceHint: ['Type the numbers, or click the bar on the left of a chapter to start or join a volume there. Clicking a chapter opens it.', 'Scrivi i numeri, oppure clicca la barra a sinistra di un capitolo per iniziare o unire lì un volume. Clic su un capitolo per leggerlo.'],
+  cutHere: ['Start a volume here', 'Inizia qui un volume'], undo: ['Undo', 'Annulla ultima'], clear: ['Clear', 'Azzera'], assigned: ['chapters assigned', 'capitoli assegnati'],
+  lookingCovers: ['Looking for volume covers…', 'Cerco le copertine dei volumi…'], coversFound: ['The covers suggest other volumes', 'Le copertine suggeriscono altri volumi'],
+  coversAt: ['chapters seem to start with a volume cover:', 'capitoli sembrano iniziare con la copertina di un volume:'], coversMaybe: ['Coloured pages can look like covers: check before using them.', 'Le pagine a colori possono sembrare copertine: controlla prima di usarle.'],
+  useSuggestion: ['Use the suggested volumes', 'Usa i confini suggeriti'], cover: ['cover', 'copertina'], leftLoose: ['Left as they are', 'Restano sciolti'],
+  result: ['Result', 'Risultato'], makeInfo: ['Write a ComicInfo.xml in each volume', 'Genera ComicInfo.xml per volume'], mergedChapters: ['Merged chapters', 'Capitoli uniti'], keepThem: ['Leave them where they are', 'Lasciali dove sono'],
+  afterCheck: ['Only after every volume was written and checked. If one fails, none is kept.', 'Solo dopo aver scritto e verificato tutti i volumi. Se uno fallisce non ne resta nessuno.'],
+  damagedInside: ['chapters have damaged pages:', 'capitoli hanno pagine corrotte:'], create: ['Create', 'Crea'], noChapters: ['No chapters to merge here.', 'Qui non ci sono capitoli da unire.'],
+  state_finishing: ['finishing', 'ultimi passi'], note_undone: ['not kept', 'non conservato'], job_undone: ['Undone merge', 'Unione annullata'], job_interrupted: ['Interrupted write', 'Scrittura interrotta'],
+  err_fewchapters: ['Not enough chapters for a full volume.', 'Non ci sono abbastanza capitoli per un volume intero.'], err_undone: ['Nothing was merged: the chapters are where they were.', 'Nessuna unione: i capitoli sono rimasti dov’erano.'], err_badxml: ['ComicInfo.xml cannot be read', 'ComicInfo.xml illeggibile'],
+
   // Health and trash.
   checkedDeep: ['checked completely', 'controllati a fondo'], checkedQuick: ['checked quickly', 'controllati in fretta'], validateAll: ['Validate everything now', 'Valida tutto adesso'], validateNight: ['Validate at night', 'Valida di notte'],
   issue_damaged: ['Damaged', 'Corrotti'], issue_backup: ['Old backups', 'Vecchi backup'], issue_names: ['Names to fix', 'Nomi da sistemare'], issue_cbr: ['CBR', 'CBR'], issue_wide: ['Double covers', 'Copertine doppie'], issue_merge: ['Chapters to merge', 'Capitoli da unire'],

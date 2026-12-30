@@ -21,7 +21,7 @@ const jobSchema = `
 CREATE TABLE IF NOT EXISTS jobs (
   id INTEGER PRIMARY KEY, kind TEXT NOT NULL, label TEXT NOT NULL, params TEXT NOT NULL,
   lane TEXT NOT NULL,     -- 'user' runs at once, 'night' in the night hours
-  state TEXT NOT NULL,    -- queued, running, paused, done, cancelled
+  state TEXT NOT NULL,    -- queued, running, finishing, paused, done, cancelled
   priority INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL,
   started INTEGER NOT NULL DEFAULT 0, finished INTEGER NOT NULL DEFAULT 0,
   counts TEXT NOT NULL DEFAULT '{}'
@@ -47,6 +47,8 @@ type Params struct {
 	TrashSource bool   `json:"trashSource,omitempty"`
 	Overwrite   bool   `json:"overwrite,omitempty"`
 	Pages       string `json:"pages,omitempty"`
+
+	Merge *MergePlan `json:"merge,omitempty"`
 }
 
 // Result is what an operation did to one file. Note is a code.
@@ -69,6 +71,7 @@ type task struct {
 	Params
 	ctx      context.Context
 	job      int64
+	n        int // which file of the job
 	cores    *gate
 	progress func(done, total int)
 }
@@ -128,16 +131,22 @@ type operation struct {
 	run     func(*task, string) (Result, error)
 	accepts func(string) bool
 	files   int // files worked on at once
+	after   func(a *App, j *Job, complete bool) error
 }
 
 func isCBZ(p string) bool { return strings.EqualFold(filepath.Ext(p), ".cbz") }
 
-var operations = map[string]operation{
-	"validate":  {validate, isArchive, 4},
-	"webp":      {toWebP, isCBZ, 3},
-	"cbr":       {fromCBR, isCBR, 4},
-	"comicinfo": {stripInfo, isCBZ, 6},
-	"delete":    {deletePages, isCBZ, 4},
+var operations map[string]operation
+
+func init() { // the functions refer back to the map
+	operations = map[string]operation{
+		"validate":  {run: validate, accepts: isArchive, files: 4},
+		"webp":      {run: toWebP, accepts: isCBZ, files: 3},
+		"cbr":       {run: fromCBR, accepts: isCBR, files: 4},
+		"comicinfo": {run: stripInfo, accepts: isCBZ, files: 6},
+		"delete":    {run: deletePages, accepts: isCBZ, files: 4},
+		"merge":     {run: mergeVolume, files: 4, after: afterMerge},
+	}
 }
 
 // Counts sums up a job.
@@ -148,6 +157,8 @@ type Counts struct {
 	Errors  int   `json:"errors"`
 	Before  int64 `json:"before"`
 	After   int64 `json:"after"`
+
+	Error string `json:"error,omitempty"` // of the job as a whole
 }
 
 func (c *Counts) add(state string, r Result) {
@@ -264,7 +275,7 @@ func (a *App) expand(paths []string, accepts func(string) bool) ([]string, error
 
 func (a *App) addJob(kind, lane string, paths []string, p Params) (int64, error) {
 	op, ok := operations[kind]
-	if !ok {
+	if !ok || op.accepts == nil {
 		return 0, userError("badrequest")
 	}
 	files, err := a.expand(paths, op.accepts)
@@ -345,7 +356,7 @@ func (a *App) poke() {
 func (a *App) work(ctx context.Context, lane string) {
 	for ctx.Err() == nil {
 		j, err := scanJob(a.db.QueryRow(`SELECT `+jobColumns+` FROM jobs
-			WHERE lane = ? AND state IN ('running', 'queued') ORDER BY state = 'running' DESC, priority DESC, id LIMIT 1`, lane))
+			WHERE lane = ? AND state IN ('running', 'queued', 'finishing') ORDER BY state <> 'queued' DESC, priority DESC, id LIMIT 1`, lane))
 		if err == nil {
 			err = a.runJob(ctx, j)
 		}
@@ -421,7 +432,7 @@ func (a *App) runJob(ctx context.Context, j *Job) error {
 	if err != nil {
 		return err
 	}
-	if n, _ := r.RowsAffected(); n == 0 {
+	if n, _ := r.RowsAffected(); n == 0 && j.State != "finishing" {
 		cancel()
 	}
 	a.rev.Add(1)
@@ -463,18 +474,32 @@ feed:
 	close(next)
 	wg.Wait()
 
+	// From here on the job can no longer be cancelled: a merge that has begun to
+	// put the chapters away must not lose its volumes.
+	complete := false
+	if ctx.Err() == nil {
+		r, err := a.db.Exec(`UPDATE jobs SET state = 'finishing' WHERE id = ? AND state IN ('running', 'finishing')`, j.ID)
+		if err != nil {
+			return err
+		}
+		n, _ := r.RowsAffected()
+		complete = n > 0
+	}
+	var state string
+	a.db.QueryRow(`SELECT state FROM jobs WHERE id = ?`, j.ID).Scan(&state)
+	if complete || state == "cancelled" {
+		l.counts.Error = a.end(j, complete && l.counts.Errors == 0)
+	}
 	a.mu.Lock()
 	delete(a.running, j.ID)
 	a.mu.Unlock()
 	defer a.rev.Add(1)
 	counts, _ := json.Marshal(l.counts)
-	// Paused, cancelled or shutting down: the state in the database stands.
-	state, finished := "", int64(0)
-	if ctx.Err() == nil {
-		state, finished = "done", time.Now().Unix()
+	if complete {
+		_, err = a.db.Exec(`UPDATE jobs SET counts = ?, state = 'done', finished = unixepoch() WHERE id = ?`, string(counts), j.ID)
+	} else { // paused, cancelled or shutting down: the state stands
+		_, err = a.db.Exec(`UPDATE jobs SET counts = ? WHERE id = ?`, string(counts), j.ID)
 	}
-	_, err = a.db.Exec(`UPDATE jobs SET counts = ?1, state = CASE WHEN ?2 = '' THEN state ELSE ?2 END,
-		finished = CASE WHEN ?2 = '' THEN finished ELSE ?3 END WHERE id = ?4`, string(counts), state, finished, j.ID)
 	return err
 }
 
@@ -495,7 +520,7 @@ func (a *App) runItem(ctx context.Context, j *Job, l *live, op operation, cores 
 		a.rev.Add(1)
 	}
 	show(0, 0)
-	t := &task{App: a, Params: j.Params, ctx: ctx, job: j.ID, cores: cores, progress: show}
+	t := &task{App: a, Params: j.Params, ctx: ctx, job: j.ID, n: i.n, cores: cores, progress: show}
 	var res Result
 	err := safely(func() (err error) {
 		res, err = op.run(t, i.path)
@@ -553,7 +578,7 @@ func (a *App) nightTime() bool {
 		return false
 	}
 	var busy bool
-	a.db.QueryRow(`SELECT EXISTS (SELECT 1 FROM jobs WHERE lane = 'user' AND state IN ('queued', 'running'))`).Scan(&busy)
+	a.db.QueryRow(`SELECT EXISTS (SELECT 1 FROM jobs WHERE lane = 'user' AND state IN ('queued', 'running', 'finishing'))`).Scan(&busy)
 	return !busy
 }
 
@@ -572,8 +597,8 @@ func (a *App) control(id int64, action string) error {
 	case "now": // a night job the user does not want to wait for
 		q = `UPDATE jobs SET lane = 'user', state = 'queued' WHERE id = ? AND lane = 'night' AND state IN ('queued', 'running', 'paused')`
 	case "retry":
-		if _, err := a.db.Exec(`UPDATE job_items SET state = '', result = '' WHERE job = ? AND state = 'error'
-			AND EXISTS (SELECT 1 FROM jobs WHERE id = job AND state IN ('done', 'cancelled'))`, id); err != nil {
+		if _, err := a.db.Exec(`UPDATE job_items SET state = '', result = '' WHERE job = ?
+			AND EXISTS (SELECT 1 FROM jobs WHERE id = job AND state IN ('done', 'cancelled') AND (job_items.state = 'error' OR kind = 'merge'))`, id); err != nil {
 			return err
 		}
 		q = `UPDATE jobs SET state = 'queued', finished = 0 WHERE id = ? AND state IN ('done', 'cancelled')`
@@ -594,10 +619,16 @@ func (a *App) control(id int64, action string) error {
 	}
 	if action == "pause" || action == "cancel" || action == "now" {
 		a.mu.Lock()
-		if l := a.running[id]; l != nil {
-			l.cancel()
+		l := a.running[id]
+		if l != nil {
+			l.cancel() // runJob ends it
 		}
 		a.mu.Unlock()
+		if l == nil && action == "cancel" {
+			if j, err := a.jobs(`id = ?`, id); err == nil && len(j) > 0 {
+				a.end(j[0], false)
+			}
+		}
 	}
 	a.poke()
 	return nil
@@ -652,7 +683,7 @@ func sortedKeys[V any](m map[int]V) []int {
 
 // status is what every open page follows.
 func (a *App) status() (any, error) {
-	active, err := a.jobs(`state IN ('running', 'queued', 'paused') ORDER BY state = 'running' DESC, lane DESC, priority DESC, id`)
+	active, err := a.jobs(`state IN ('running', 'finishing', 'queued', 'paused') ORDER BY state IN ('running', 'finishing') DESC, lane DESC, priority DESC, id`)
 	if err != nil {
 		return nil, err
 	}

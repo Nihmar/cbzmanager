@@ -59,7 +59,7 @@
                 {:else if tab === 'backup'}<button onclick={() => trash([r.path])}>{t('moveToTrash')}</button>
                 {:else if tab === 'names'}<button onclick={() => rename(r)}>{t('rename')}</button>
                 {:else if tab === 'cbr'}<button onclick={() => startJob('cbr', [r.path], { keepInfo: true })}>{t('convert')}</button>
-                {:else}<a class="button" href={link('folder', { path: r.path })}>{t('open')}</a>{/if}
+                {:else}<a class="button" href={link('merge', { path: r.path })}>{t('mergeTitle')}</a>{/if}
               </div></td>
             </tr>
           {/each}

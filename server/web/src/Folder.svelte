@@ -111,6 +111,7 @@
   crumbs={[from ? [t('folders'), link('folders')] : [t('library'), link('library')]]}
   sub={folder && `${path} · ${count(files.length, 'archive', 'archives')} · ${size(total)}`}
 >
+  {#if files.some((f) => f.kind === 'chapter' && !isCbr(f))}<a class="button primary" href={link('merge', { path })}><Icon name="merge" /> {t('mergeTitle')}</a>{/if}
   <button class="icon" onclick={() => load(path)} title={t('refresh') + ' (F5)'} aria-label={t('refresh')}><Icon name="rev" /></button>
 </Header>
 

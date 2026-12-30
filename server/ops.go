@@ -336,8 +336,8 @@ func fromCBR(t *task, p string) (Result, error) {
 	}
 	if old != nil {
 		err = t.replace(t.job, "cbr", target, etagOf(old), data, t.Permanent)
-	} else if err = writeNew(target, data); err == nil {
-		t.touch(target)
+	} else {
+		err = t.create(target, data)
 	}
 	if err != nil {
 		return res, err

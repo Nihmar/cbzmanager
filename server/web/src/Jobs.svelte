@@ -31,12 +31,12 @@
         <div class="grow"><strong>{t('job_' + j.kind)}</strong> · {j.label}
           <div class="muted small">{t(j.waiting ? 'waitingNight' : 'state_' + j.state)} · {num(done(j))} {t('of')} {num(j.counts.total)}{#if j.counts.errors}{' '}· <span class="error">{num(j.counts.errors)} {t(j.counts.errors === 1 ? 'error' : 'errors')}</span>{/if}{#if j.state === 'running' && left(j)}{' '}· {left(j)} {t('remaining')}{/if}</div>
         </div>
-        {#if j.lane === 'night'}<button onclick={() => act(j, 'now')}>{t('runNow')}</button>
+        {#if j.state === 'finishing'}{:else if j.lane === 'night'}<button onclick={() => act(j, 'now')}>{t('runNow')}</button>
         {:else if j.state === 'queued'}<button class="icon" onclick={() => act(j, 'first')} title={t('first')} aria-label={t('first')}><Icon name="up" /></button>{/if}
         {#if j.state === 'paused'}<button onclick={() => act(j, 'resume')}><Icon name="play" /> {t('resume')}</button>
-        {:else}<button onclick={() => act(j, 'pause')}><Icon name="pause" /> {t('pause')}</button>{/if}
+        {:else if j.state !== 'finishing'}<button onclick={() => act(j, 'pause')}><Icon name="pause" /> {t('pause')}</button>{/if}
         <a class="button" href={link('job', { id: j.id })}>{t('details')}</a>
-        <button class="icon" onclick={() => cancel(j)} title={t('cancelJob')} aria-label={t('cancelJob')}><Icon name="x" /></button>
+        <button class="icon" disabled={j.state === 'finishing'} onclick={() => cancel(j)} title={t('cancelJob')} aria-label={t('cancelJob')}><Icon name="x" /></button>
       </div>
       <progress max={j.counts.total} value={done(j)}></progress>
       {#each j.current ?? [] as c (c.path)}
@@ -50,7 +50,7 @@
     <div class="card list">
       {#each live.recent as j (j.id)}
         <a class="row" href={link('job', { id: j.id })}>
-          <span class={j.counts.errors ? 'error' : j.state === 'done' ? 'ok' : 'muted'}><Icon name={j.counts.errors ? 'warn' : j.state === 'done' ? 'check' : 'x'} /></span>
+          <span class={j.counts.errors || j.counts.error ? 'error' : j.state === 'done' ? 'ok' : 'muted'}><Icon name={j.counts.errors || j.counts.error ? 'warn' : j.state === 'done' ? 'check' : 'x'} /></span>
           <span class="grow"><strong>{t('job_' + j.kind)}</strong> · {j.label}
             <span class="muted small sub">{num(j.counts.ok)} {t('ok')}, {num(j.counts.skipped)} {t('skipped')}, {num(j.counts.errors)} {t('errors')}{j.kind !== 'validate' && j.counts.before > j.counts.after ? ` · ${size(j.counts.before - j.counts.after)} ${t('savedSpace')}` : ''}</span></span>
           <span class="muted small">{when(j.finished)}</span>

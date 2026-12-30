@@ -47,6 +47,8 @@ first start and printed once. For UI work run `npm run dev` next to the server.
 | `files.go` | Writing new files and reading them back |
 | `trash.go` | Replacing, removing, restoring and renaming archives; recovery after a crash |
 | `jobs.go` | Persistent job queue with two lanes (user, night), live events |
+| `merge.go` | Chapters into volumes: planning (rules of `uservicemerge.pas`), writing, undoing, cover suggestions |
+| `comicinfo.go` | Reading and writing `ComicInfo.xml`, unknown elements kept |
 | `health.go` | What the index says needs attention |
 | `ops.go` | Validate, WebP, CBR to CBZ, ComicInfo removal, page deletion |
 | `auth.go` | Password and signed session cookies |
@@ -71,6 +73,11 @@ Decisions:
 - **Every path from the browser passes through `App.resolve`**: libraries, the
   `-allow` folders (default: the home folder) and the upload folder, links
   followed, hidden folders refused.
+- **A merge is all or nothing**: the chapters leave only after every volume was
+  written and read back; an error or a cancellation removes the new volumes.
+  A chapter without images is an error, not an empty part.
+- **WebP colours**: the decoder returns limited-range YUV in Go's full-range
+  type, so `decode` converts it (`studioRange`). Never use its output directly.
 - **Pages are always taken in name order**, also where the Lazarus app used the
   order inside the archive.
 - A series that cannot be read, or a library that suddenly looks empty, keeps

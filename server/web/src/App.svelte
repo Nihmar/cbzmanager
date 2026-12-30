@@ -12,10 +12,11 @@
   import Login from './Login.svelte'
   import Reader from './Reader.svelte'
   import Settings from './Settings.svelte'
+  import Merge from './Merge.svelte'
   import { applyTheme } from './theme.js'
   import Trash from './Trash.svelte'
 
-  const pages = { library: Library, folder: Folder, folders: Folders, jobs: Jobs, job: Job, health: Health, trash: Trash, settings: Settings }
+  const pages = { library: Library, folder: Folder, folders: Folders, jobs: Jobs, job: Job, merge: Merge, health: Health, trash: Trash, settings: Settings }
   const nav = [['library', 'lib'], ['folders', 'folder'], ['jobs', 'job'], ['health', 'heart'], ['trash', 'trash'], ['settings', 'gear']]
   const counts = $derived({ jobs: live.active.length, health: live.bad })
 

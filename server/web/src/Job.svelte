@@ -61,6 +61,7 @@
 {#if error}<p class="body error" role="alert">{error}</p>{/if}
 {#if data}
   <div class="body col">
+    {#if j.counts.error}<p class="error" role="alert">{errorText(j.counts.error)}</p>{/if}
     <div class="stats">
       {#if sizes}<div><strong>{size(Math.max(0, j.counts.before - j.counts.after))}</strong> {t('savedSpace')}</div>{/if}
       <div><strong>{num(j.counts.ok)}</strong> {t('ok')}</div>

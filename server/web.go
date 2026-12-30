@@ -230,6 +230,10 @@ func (a *App) routes(api *http.ServeMux, auth *Auth) {
 		return nil, a.control(id, r.URL.Query().Get("do"))
 	}))
 
+	api.HandleFunc("GET /api/merge", reply(a.mergePreview))
+	api.HandleFunc("GET /api/merge/covers", reply(a.mergeCovers))
+	api.HandleFunc("POST /api/merge", reply(a.startMerge))
+
 	api.HandleFunc("GET /api/trash", reply(a.listTrash))
 	api.HandleFunc("POST /api/trash", reply(func(r *http.Request) (any, error) {
 		in, err := readJSON[struct{ Paths []string }](r)
@@ -379,6 +383,8 @@ func (a *App) onTrash(r *http.Request, f func(string, ...any) (int, error)) (any
 	switch {
 	case q.Get("id") != "":
 		n, err = f(`id = ?`, q.Get("id"))
+	case r.Method == "POST" && a.isMerge(q.Get("batch")):
+		n, err = a.undoMerge(q.Get("batch"))
 	case q.Get("batch") != "":
 		n, err = f(`batch = ?`, q.Get("batch"))
 	case q.Has("all"):
@@ -391,6 +397,11 @@ func (a *App) onTrash(r *http.Request, f func(string, ...any) (int, error)) (any
 	}
 	a.rev.Add(1)
 	return map[string]int{"files": n}, err
+}
+
+func (a *App) isMerge(batch string) (yes bool) {
+	a.db.QueryRow(`SELECT kind = 'merge' FROM jobs WHERE id = ?`, batch).Scan(&yes)
+	return yes
 }
 
 func (a *App) remember(dir string) {
@@ -571,10 +582,9 @@ func (a *App) upload(r *http.Request) (any, error) {
 		return nil, userError("badrequest")
 	}
 	p := filepath.Join(dir, name)
-	if err := writeNew(p, data); err != nil {
+	if err := a.create(p, data); err != nil {
 		return nil, err
 	}
-	a.touch(p)
 	return map[string]string{"path": p, "dir": dir}, nil
 }
 

@@ -84,7 +84,7 @@ func run(libraries, allow []string, data, listen, password string) error {
 	srv := &http.Server{Handler: newHandler(a, auth), ReadHeaderTimeout: 10 * time.Second}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	if err := a.recover(); err != nil {
+	if err := errors.Join(a.recover(), a.dropPartial()); err != nil {
 		return err
 	}
 	var busy sync.WaitGroup

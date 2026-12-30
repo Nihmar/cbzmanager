@@ -235,7 +235,7 @@ func TestQueue(t *testing.T) {
 		files = append(files, p)
 	}
 	started, release := make(chan string, 10), make(chan struct{})
-	operations["test"] = operation{func(t *task, p string) (Result, error) {
+	operations["test"] = operation{run: func(t *task, p string) (Result, error) {
 		started <- filepath.Base(p)
 		select {
 		case <-t.ctx.Done():
@@ -246,7 +246,7 @@ func TestQueue(t *testing.T) {
 			panic("malformed")
 		}
 		return Result{Before: 10, After: 4}, nil
-	}, isCBZ, 1}
+	}, accepts: isCBZ, files: 1}
 	defer delete(operations, "test")
 
 	first, err := a.addJob("test", "", files, Params{})
@@ -394,5 +394,34 @@ func TestLooksLikeCover(t *testing.T) {
 	}
 	if fill(color.RGBA{250, 250, 250, 255}); looksLikeCover(m) {
 		t.Error("a white page is not")
+	}
+}
+
+func TestWebPKeepsColours(t *testing.T) {
+	m := image.NewRGBA(image.Rect(0, 0, 80, 16))
+	want := []color.RGBA{{255, 255, 255, 255}, {0, 0, 0, 255}, {220, 30, 40, 255}, {20, 160, 60, 255}, {30, 60, 200, 255}}
+	for x := range 80 {
+		for y := range 16 {
+			m.Set(x, y, want[x/16])
+		}
+	}
+	var b bytes.Buffer
+	png.Encode(&b, m)
+	w, err := encodeWebP(b.Bytes(), 95)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, _, err := decode(w)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, c := range want {
+		r, g, b, _ := got.At(i*16+8, 8).RGBA()
+		for _, d := range []int{int(r>>8) - int(c.R), int(g>>8) - int(c.G), int(b>>8) - int(c.B)} {
+			if d < -8 || d > 8 {
+				t.Errorf("%v became %d %d %d", c, r>>8, g>>8, b>>8)
+				break
+			}
+		}
 	}
 }

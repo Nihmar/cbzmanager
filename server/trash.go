@@ -30,7 +30,9 @@ CREATE TABLE IF NOT EXISTS trash (
   hash TEXT NOT NULL,  -- of the file written in its place, '' when it was only removed
   done INTEGER NOT NULL DEFAULT 0
 );
-CREATE INDEX IF NOT EXISTS trash_batch ON trash(batch);`
+CREATE INDEX IF NOT EXISTS trash_batch ON trash(batch);
+-- New files being written; a row that survives a crash marks a partial one.
+CREATE TABLE IF NOT EXISTS writes (path TEXT PRIMARY KEY, size INTEGER NOT NULL, hash TEXT NOT NULL);`
 
 var errChanged = userError("changed")
 
@@ -73,6 +75,63 @@ func (a *App) replace(batch int64, reason, path, etag string, data []byte, perma
 	a.settle(id, permanent)
 	a.touch(path)
 	return nil
+}
+
+// create writes an archive that does not exist yet.
+func (a *App) create(path string, data []byte) error {
+	defer a.lock(path)()
+	if _, err := os.Lstat(path); err == nil {
+		return fs.ErrExist
+	}
+	hash := sha256.Sum256(data)
+	if _, err := a.db.Exec(`INSERT OR REPLACE INTO writes VALUES (?, ?, ?)`, path, len(data), hex.EncodeToString(hash[:])); err != nil {
+		return err
+	}
+	err := writeNew(path, data)
+	if _, e := a.db.Exec(`DELETE FROM writes WHERE path = ?`, path); err == nil {
+		err = e
+	}
+	a.touch(path)
+	return err
+}
+
+// dropPartial moves new files that a crash left half written to the trash.
+func (a *App) dropPartial() error {
+	rows, err := a.db.Query(`SELECT path, size, hash FROM writes`)
+	if err != nil {
+		return err
+	}
+	type partial struct {
+		path, hash string
+		size       int64
+	}
+	var all []partial
+	for rows.Next() {
+		var p partial
+		if err := rows.Scan(&p.path, &p.size, &p.hash); err != nil {
+			rows.Close()
+			return err
+		}
+		all = append(all, p)
+	}
+	rows.Close()
+	for _, p := range all {
+		if _, err := os.Stat(filepath.Dir(p.path)); err != nil {
+			continue // not mounted: wait
+		}
+		var want [32]byte
+		hex.Decode(want[:], []byte(p.hash))
+		if st, err := os.Stat(p.path); err == nil && st.Size() <= p.size && sameContent(p.path, want) != nil {
+			if err := a.discard(newBatch(), "interrupted", p.path, "", false); err != nil {
+				log.Printf("trash: %v", err)
+				continue
+			}
+		}
+		if _, err := a.db.Exec(`DELETE FROM writes WHERE path = ?`, p.path); err != nil {
+			return err
+		}
+	}
+	return rows.Err()
 }
 
 // discard moves a file to the trash, or deletes it when permanent.

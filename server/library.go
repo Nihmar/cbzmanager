@@ -19,6 +19,8 @@ type file struct {
 	size, mtime        int64
 }
 
+func (f file) etag() string { return makeEtag(f.mtime, f.size) }
+
 func newFile(root, series, path string, st fs.FileInfo) file {
 	kind, number := classify(filepath.Base(path))
 	return file{path, root, series, kind, number, st.Size(), st.ModTime().UnixNano()}
@@ -128,6 +130,9 @@ func (a *App) scanRoot(root string, res *ScanResult) error {
 		}
 		if known {
 			res.Changed++
+			if err := outdate(tx, f.path, f.etag()); err != nil {
+				return err
+			}
 		} else {
 			res.Added++
 		}
@@ -242,6 +247,12 @@ func (a *App) indexed(root string) (map[string]file, error) {
 	return out, rows.Err()
 }
 
+// outdate drops what was known about an earlier version of a file.
+func outdate(tx execer, path, etag string) error {
+	_, err := tx.Exec(`DELETE FROM info WHERE path = ? AND etag <> ?`, path, etag)
+	return err
+}
+
 func forget(tx execer, path string) error {
 	for _, q := range []string{`DELETE FROM files WHERE path = ?`, `DELETE FROM info WHERE path = ?`, `DELETE FROM thumbs WHERE path = ?`} {
 		if _, err := tx.Exec(q, path); err != nil {
@@ -268,6 +279,9 @@ func (a *App) touch(path string) {
 			_, err = a.db.Exec(`INSERT OR REPLACE INTO files VALUES (?, ?, ?, ?, ?, ?, ?)`,
 				f.path, f.root, f.series, f.kind, f.number, f.size, f.mtime)
 			break
+		}
+		if err == nil {
+			err = outdate(a.db, path, etagOf(st))
 		}
 	}
 	if err != nil {

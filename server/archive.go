@@ -247,9 +247,9 @@ type Info struct {
 	etag      string
 }
 
-func etagOf(st fs.FileInfo) string {
-	return fmt.Sprintf("%x-%x", st.ModTime().UnixNano(), st.Size())
-}
+func etagOf(st fs.FileInfo) string { return makeEtag(st.ModTime().UnixNano(), st.Size()) }
+
+func makeEtag(mtime, size int64) string { return fmt.Sprintf("%x-%x", mtime, size) }
 
 type execer interface {
 	Exec(string, ...any) (sql.Result, error)

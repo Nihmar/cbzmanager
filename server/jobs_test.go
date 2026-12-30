@@ -124,6 +124,10 @@ func TestOperations(t *testing.T) {
 	if got := names(t, p); !slices.Equal(got, want) {
 		t.Errorf("webp: %v", got)
 	}
+	var known int
+	if a.db.QueryRow(`SELECT COUNT(*) FROM info WHERE path = ?`, p).Scan(&known); known != 0 {
+		t.Error("the old problems must not be reported for the new file")
+	}
 	if r := runNow(t, a, "webp", Params{}, p); r[0].state != "skipped" || r[0].Note != "already" {
 		t.Errorf("webp again: %+v", r)
 	}

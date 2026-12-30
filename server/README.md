@@ -1,0 +1,97 @@
+# cbzmanager server
+
+Manages a library of CBZ and CBR comics from the browser, on port 7777: one
+executable, or a container. It replaces the desktop app in the root of this
+repository.
+
+- **Library**: one folder with a subfolder per series; single folders can be
+  opened too. Thumbnails, reader, search.
+- **Operations**: validate, WebP, CBR to CBZ, `ComicInfo.xml`, page deletion,
+  chapters into volumes (fixed number, own sequence, or covers recognised).
+- **Page editor**: order, size, colours, cuts, images from the internet.
+- **Background work**: a queue that survives restarts, and night analysis that
+  only reads and suggests.
+- **Trash**: originals can be restored for 30 days.
+
+## Install
+
+### Executable
+
+Needs Go 1.27 and Node 24 to build, nothing to run. With libwebp installed
+WebP conversion is 3 to 5 times faster.
+
+```bash
+cd server/web && npm ci && npm run build
+cd .. && CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o cbzmanager .
+./cbzmanager -library ~/Comics
+```
+
+Open <http://localhost:7777>. The password is printed once, on the first start;
+`CBZMANAGER_PASSWORD` sets another at any start.
+
+| Option | Meaning |
+|--------|---------|
+| `-library DIR` | folder with one subfolder per series; repeatable, remembered |
+| `-allow DIR` | other folder that may be opened from the browser (default: your home) |
+| `-data DIR` | index, settings and queue (default `~/.config/cbzmanager/server`, or `CBZMANAGER_DATA`) |
+| `-listen ADDR` | default `:7777`, on every interface |
+
+To start it with the computer, on Linux:
+
+```bash
+install -D cbzmanager ~/.local/bin/cbzmanager
+install -D -m 644 cbzmanager.service ~/.config/systemd/user/cbzmanager.service  # then set the library in it
+systemctl --user enable --now cbzmanager
+loginctl enable-linger            # also when nobody is logged in
+journalctl --user -u cbzmanager   # shows the password of the first start
+```
+
+### Docker
+
+Set the comics folder and the user in [`compose.yaml`](compose.yaml), then:
+
+```bash
+docker compose up -d --build
+docker compose logs   # shows the password of the first start
+```
+
+## Access from other devices
+
+The server speaks plain HTTP behind one password. Use it at home or through a
+VPN such as Tailscale, where it answers on `http://<name-of-the-computer>:7777`.
+**Do not open the port to the internet.** To answer only on Tailscale, listen
+on its address: `-listen 100.x.y.z:7777`.
+
+## Where files go
+
+- Archives are built and checked in memory; the original then moves to
+  `.cbzmanager-trash`, on the same disk, before the new file is written. After a
+  crash the next start puts back whatever was interrupted.
+- The trash is emptied after 30 days, or beyond a size you choose, in Settings.
+- The data folder can be deleted: the library is indexed again, but settings,
+  password, queue, unsaved edits and the list of what is in the trash are lost.
+- Memory: the limit in Settings (2 GB) must leave room for the largest archive
+  twice.
+
+## Command line
+
+```bash
+cbzmanager validate DIR
+cbzmanager convert-webp DIR [--delete]
+cbzmanager merge DIR [--chapters 7,8,6 | --chapters-per-volume N] [--force] [--delete]
+cbzmanager cbr-to-cbz DIR [--delete]
+```
+
+Same commands, output and exit codes as the desktop app (0 done, 1 something
+failed, 2 wrong usage). Differences: originals go to the trash instead of
+`_OLD.cbz`, `--delete` removes them for good, and `validate` fails a file with
+any damaged page. In a container: `docker compose exec cbzmanager cbzmanager
+validate /library/Series`.
+
+## Development
+
+```bash
+cd server/web && npm run dev      # UI, next to a running server
+cd server && go vet ./... && go test -race ./...
+CBZMANAGER_LAZARUS=/path/to/desktop/cbzmanager go test -run Lazarus ./...
+```

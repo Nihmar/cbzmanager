@@ -4,7 +4,7 @@
 
 | Project | Location | Status |
 |---------|----------|--------|
-| Web server (successor) | `server/` | In progress: Go server + Svelte UI on port 7777 |
+| Web server (successor) | `server/` | Active: Go server + Svelte UI on port 7777, CLI, Docker |
 | Lazarus GUI target (active) | `/` (root) | Ported — GUI + headless CLI |
 | Flutter port | `flutter/` | Active port (engine + GUI + headless CLI) |
 | Python CLI reference | `porting/cbz_manager/` | **Not tracked** (see below) |
@@ -53,6 +53,8 @@ first start and printed once. For UI work run `npm run dev` next to the server.
 | `imagesearch.go` | Image search on nine sources and downloads from public addresses only |
 | `health.go` | What the index says needs attention |
 | `ops.go` | Validate, WebP, CBR to CBZ, ComicInfo removal, page deletion |
+| `night.go` | Unattended analysis: files never checked, covers for merges |
+| `cli.go` | The commands of the desktop app, run through the job queue |
 | `auth.go` | Password and signed session cookies |
 | `web.go` | HTTP API and the embedded UI |
 | `web/src/` | Svelte UI; every string goes through `i18n.svelte.js` (English and Italian) |
@@ -69,6 +71,11 @@ Decisions:
   restart and one bad file never stops the others.
 - **Unattended jobs only analyse and suggest**; changing a file always takes a
   user action.
+- **One process per data folder** (`claim`, a lock held by SQLite): recovery
+  after a crash must never touch what another process is writing. A command run
+  beside the server queues its job and waits.
+- **The CLI matches the desktop app**: `TestSameAsLazarus` compares files, names
+  and exit codes when `CBZMANAGER_LAZARUS` points to a desktop binary.
 - **Home network or VPN only**, plain HTTP behind one password.
 - **No cgo.** WebP goes through `gen2brain/webp`: the system libwebp when
   present (as fast as cgo), the embedded copy otherwise (3 to 5 times slower).

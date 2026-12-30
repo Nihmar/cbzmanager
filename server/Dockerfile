@@ -19,7 +19,8 @@ FROM debian:bookworm-slim
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates libwebp7 tzdata && rm -rf /var/lib/apt/lists/*
 COPY --from=build /cbzmanager /usr/local/bin/cbzmanager
 ENV CBZMANAGER_DATA=/data
-RUN mkdir /data /library && chown 1000:1000 /data
+# A new volume takes over the mode of /data, and compose.yaml may set any user.
+RUN mkdir /data /library && chmod 777 /data
 USER 1000:1000
 VOLUME /data
 EXPOSE 7777

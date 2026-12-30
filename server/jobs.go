@@ -21,7 +21,7 @@ const jobSchema = `
 CREATE TABLE IF NOT EXISTS jobs (
   id INTEGER PRIMARY KEY, kind TEXT NOT NULL, label TEXT NOT NULL, params TEXT NOT NULL,
   lane TEXT NOT NULL,     -- 'user' runs at once, 'night' in the night hours
-  state TEXT NOT NULL,    -- queued, running, finishing, paused, done, cancelled
+  state TEXT NOT NULL,    -- queued, running, finishing, paused, done, cancelled, forgotten
   priority INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL,
   started INTEGER NOT NULL DEFAULT 0, finished INTEGER NOT NULL DEFAULT 0,
   counts TEXT NOT NULL DEFAULT '{}'
@@ -623,10 +623,9 @@ func (a *App) control(id int64, action string) error {
 		}
 		q = `UPDATE jobs SET state = 'queued', finished = 0 WHERE id = ? AND state IN ('done', 'cancelled')`
 	case "forget":
-		if _, err := a.db.Exec(`DELETE FROM job_items WHERE job IN (SELECT id FROM jobs WHERE id = ? AND state IN ('done', 'cancelled'))`, id); err != nil {
-			return err
-		}
-		q = `DELETE FROM jobs WHERE id = ? AND state IN ('done', 'cancelled')`
+		// A merge whose chapters are in the trash is only hidden: undoing it
+		// takes the list of its volumes.
+		q = `UPDATE jobs SET state = 'forgotten' WHERE id = ? AND state IN ('done', 'cancelled')`
 	default:
 		return userError("badrequest")
 	}
@@ -636,6 +635,11 @@ func (a *App) control(id int64, action string) error {
 	}
 	if n, _ := r.RowsAffected(); n == 0 {
 		return fs.ErrNotExist
+	}
+	if action == "forget" {
+		if err := a.tidyJobs(); err != nil {
+			return err
+		}
 	}
 	if action == "pause" || action == "cancel" || action == "now" {
 		a.mu.Lock()
@@ -657,7 +661,9 @@ func (a *App) control(id int64, action string) error {
 const keepJobs = 200
 
 func (a *App) tidyJobs() error {
-	_, err := a.db.Exec(`DELETE FROM jobs WHERE finished > 0 AND id NOT IN (SELECT id FROM jobs ORDER BY id DESC LIMIT ?)`, keepJobs)
+	_, err := a.db.Exec(`DELETE FROM jobs WHERE finished > 0
+		AND (state = 'forgotten' OR id NOT IN (SELECT id FROM jobs ORDER BY id DESC LIMIT ?))
+		AND NOT (kind = 'merge' AND id IN (SELECT batch FROM trash))`, keepJobs)
 	if err == nil {
 		_, err = a.db.Exec(`DELETE FROM job_items WHERE job NOT IN (SELECT id FROM jobs)`)
 	}

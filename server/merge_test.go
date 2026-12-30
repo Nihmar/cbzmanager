@@ -142,6 +142,48 @@ func TestMerge(t *testing.T) {
 	}
 }
 
+// finishedMerge gives the folder of the fixture after merging it.
+func finishedMerge(t *testing.T) (a *App, dir string, id int64) {
+	t.Helper()
+	a, dir, plan := mergeFixture(t)
+	stop := startLanes(t, a)
+	id, err := enqueueMerge(a, dir, plan, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitJob(t, a, id)
+	stop()
+	if names, _ := archiveNames(dir); len(names) != 3 {
+		t.Fatalf("after merging: %v", names)
+	}
+	return a, dir, id
+}
+
+func TestForgottenMergeCanBeUndone(t *testing.T) {
+	a, dir, id := finishedMerge(t)
+	if err := a.control(id, "forget"); err != nil {
+		t.Fatal(err)
+	}
+	if v, _ := a.status(); len(v.(map[string]any)["recent"].([]*Job)) != 0 {
+		t.Error("the job is still in the list")
+	}
+	if !a.isMerge(fmt.Sprint(id)) {
+		t.Fatal("nothing knows any more that this was a merge")
+	}
+	if n, err := a.undoMerge(fmt.Sprint(id)); n != 6 || err != nil {
+		t.Errorf("undo: %d %v", n, err)
+	}
+	if names, _ := archiveNames(dir); len(names) != 6 || names[0] != "S - 0001.cbz" {
+		t.Errorf("%v", names)
+	}
+	if err := a.tidyJobs(); err != nil {
+		t.Fatal(err)
+	}
+	if j, _ := a.jobs(`1`); len(j) != 0 {
+		t.Error("with nothing left to undo the job should go")
+	}
+}
+
 func buildVolume(t *testing.T, v VolumePlan, plan *MergePlan) ([]byte, error) {
 	var pages []entry
 	for _, p := range v.Chapters {

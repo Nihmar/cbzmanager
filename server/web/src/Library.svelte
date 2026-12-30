@@ -1,16 +1,22 @@
+<script module>
+  let kept = null // the list as it was left, to come back to the same place
+</script>
+
 <script>
-  import { api, app, attempt, base, folderActions, go, link, live, shortName, url } from './app.svelte.js'
+  import { onDestroy, onMount, tick } from 'svelte'
+  import { api, app, attempt, base, folderActions, go, link, live, phone, shortName, url } from './app.svelte.js'
   import Header from './Header.svelte'
   import Icon from './Icon.svelte'
   import { count, num, size, t } from './i18n.svelte.js'
   import Menu from './Menu.svelte'
   import Picture from './Picture.svelte'
 
-  let data = $state.raw(null)
-  let going = $state.raw([]) // series to go on reading
+  let data = $state.raw(kept?.data ?? null)
+  let going = $state.raw(kept?.going ?? []) // series to go on reading
   let error = $state('')
-  let query = $state('')
-  let filter = $state('all')
+  let query = $state(kept?.query ?? '')
+  let filter = $state(kept?.filter ?? 'all')
+  let searching = $state(!!kept?.query) // on a phone the field shows on request
   let sort = $state(localStorage.sort || 'byName')
   let width = $state(Number(localStorage.coverWidth) || 150)
 
@@ -19,10 +25,28 @@
     e.preventDefault()
     const r = e.currentTarget.getBoundingClientRect()
     const at = e.type === 'contextmenu' && e.clientX ? { x: e.clientX, y: e.clientY } : { x: r.left, y: r.bottom + 4 }
-    menu = { ...at, items: [
+    menu = { ...at, title: s.name, items: [
       { label: 'open', icon: 'folder', run: () => go('folder', { path: s.path }) },
       ...(s.chapters > s.cbr ? [{ label: 'mergeTitle', icon: 'merge', run: () => go('merge', { path: s.path }) }] : []),
       ...folderActions(s.path, load),
+    ] }
+  }
+
+  let left = '' // the series that was opened
+  onMount(async () => {
+    if (!kept?.left) return
+    const want = kept.left
+    await tick()
+    document.querySelector(`[data-path="${CSS.escape(want)}"]`)?.scrollIntoView({ block: 'center' })
+  })
+  onDestroy(() => { kept = { data, going, query, filter, left } })
+  const sortMenu = () => (menu = { title: t('sort'), items: Object.keys(sorts).map((s) => ({ label: s, icon: 'sort', on: s === sort, run: () => (sort = s) })) })
+  function goingMenu(e, c) {
+    if (!phone.current) return
+    e.preventDefault()
+    menu = { title: base(c.series), items: [
+      { label: 'open', icon: 'folder', run: () => go('folder', { path: c.series }) },
+      { label: 'hideThis', icon: 'x', run: () => hide(c) },
     ] }
   }
 
@@ -82,10 +106,18 @@
   $effect(() => { localStorage.coverWidth = width; localStorage.sort = sort })
 </script>
 
-<Header {title} sub={data && `${data.libraries.join(' · ')} · ${num(data.series.length)} ${t('series')} · ${num(totals.files)} ${t('archives')} · ${size(totals.size)}`}>
+<Header {title} sub={!phone.current && data && `${data.libraries.join(' · ')} · ${num(data.series.length)} ${t('series')} · ${num(totals.files)} ${t('archives')} · ${size(totals.size)}`}>
   <label class="search"><Icon name="search" /><input type="search" bind:value={query} placeholder={t('search')} aria-label={t('search')} /></label>
   <button onclick={rescan} disabled={!data || data.scanning}><Icon name="rev" /> {t(data?.scanning ? 'scanning' : 'rescan')}</button>
+  {#snippet compact()}
+    <button class="icon plain" aria-pressed={searching} onclick={() => { searching = !searching; if (!searching) query = '' }} aria-label={t('search')}><Icon name={searching ? 'x' : 'search'} size={22} /></button>
+    <button class="icon plain" onclick={sortMenu} aria-label={t('sort')}><Icon name="sort" size={22} /></button>
+  {/snippet}
 </Header>
+{#if phone.current && searching}
+  <!-- svelte-ignore a11y_autofocus -->
+  <label class="search"><Icon name="search" /><input type="search" bind:value={query} placeholder={t('search')} aria-label={t('search')} autofocus={!query} enterkeyhint="search" /></label>
+{/if}
 
 {#if error}<p class="notice error" role="alert">{error}</p>{/if}
 {#if data?.error}<p class="notice error" role="alert">{t('scanFailed')}: {data.error}</p>{/if}
@@ -104,12 +136,15 @@
       <ol>
         {#each going as c (c.series)}
           <li>
-            <a href={link('read', { path: c.path })} title={c.name}>
+            <a href={link('read', { path: c.path })} title={c.name} oncontextmenu={(e) => goingMenu(e, c)}>
               <Picture src={coverOf(data.series.find((s) => s.path === c.series) ?? { path: c.series })}>
                 {#if c.page}<progress max={c.pages} value={c.page + 1} aria-label={t('page')}></progress>{/if}
               </Picture>
-              <div class="name">{base(c.series)}</div>
-              <div class="muted small">{shortName(c.name, base(c.series))}{c.page ? ` · ${t('page')} ${num(c.page + 1)}` : ''}</div>
+              <div class="what">
+                <div class="name">{base(c.series)}</div>
+                <div class="muted small">{shortName(c.name, base(c.series))}{c.page ? ` · ${t('page')} ${num(c.page + 1)}` : ''}</div>
+              </div>
+              {#if phone.current}<span class="go"><Icon name="play" size={20} width={2.2} /></span>{/if}
             </a>
             <button class="icon hide" onclick={() => hide(c)} title={t('hideThis')} aria-label="{t('hideThis')}: {base(c.series)}"><Icon name="x" size={14} /></button>
           </li>
@@ -118,20 +153,22 @@
     </section>
   {/if}
   <div class="tools">
-    {#each Object.keys(filters) as f (f)}
-      <button class="filter" aria-pressed={filter === f} onclick={() => (filter = f)}>{t(f)} {num(data.series.filter(filters[f]).length)}</button>
-    {/each}
+    <div class="chips">
+      {#each Object.keys(filters) as f (f)}
+        <button class="filter" aria-pressed={filter === f} onclick={() => (filter = f)}>{t(f)} {num(data.series.filter(filters[f]).length)}</button>
+      {/each}
+    </div>
     {#if filter === 'merge'}<a class="button" href={link('mergeall')}><Icon name="merge" /> {t('mergeAll')}</a>{/if}
-    <select class="sort" bind:value={sort} aria-label={t('sort')}>
+    {#if !phone.current}<select class="sort" bind:value={sort} aria-label={t('sort')}>
       {#each Object.keys(sorts) as s (s)}<option value={s}>{t(s)}</option>{/each}
     </select>
-    <input type="range" min="96" max="320" bind:value={width} aria-label={t('coverSize')} />
+    <input type="range" min="96" max="320" bind:value={width} aria-label={t('coverSize')} />{/if}
   </div>
 
   <ul style:--cover="{width}px">
     {#each shown as s (s.path)}
-      <li class="series">
-        <a href={link('folder', { path: s.path })} title={s.name} oncontextmenu={(e) => openMenu(e, s)}>
+      <li class="series" data-path={s.path}>
+        <a href={link('folder', { path: s.path })} title={s.name} onclick={() => (left = s.path)} oncontextmenu={(e) => openMenu(e, s)}>
           <Picture src={coverOf(s)}>
             <span class="badges">
               {#if s.bad}<span class="badge bad">{num(s.bad)} {t('damaged')}</span>
@@ -139,7 +176,7 @@
             </span>
           </Picture>
           <div class="name">{s.name}</div>
-          <div class="muted small">{contents(s)}<br />{size(s.size)}</div>
+          <div class="muted small">{contents(s)}{#if !phone.current}<br />{size(s.size)}{/if}</div>
         </a>
         <button class="icon hide" onclick={(e) => openMenu(e, s)} title={t('folderActions')} aria-label="{t('folderActions')}: {s.name}"><Icon name="more" width={3} /></button>
       </li>
@@ -173,4 +210,24 @@
   li:hover .hide, .hide:focus-visible { opacity: 1; }
   @media (hover: none) { .hide { opacity: 0.85; } }
   .name { margin-top: 8px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  :global(.phone) .search { flex: none; display: block; margin: 0 16px 8px; }
+  :global(.phone) .search :global(svg) { top: 15px; }
+  :global(.phone) .tools { padding: 10px 16px; flex-wrap: nowrap; flex-direction: column; align-items: stretch; }
+  :global(.phone) ul { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 16px 10px; padding: 4px 16px 24px; }
+  :global(.phone) li { contain-intrinsic-size: auto 215px; -webkit-touch-callout: none; user-select: none; }
+  :global(.phone) li :global(.picture) { border-radius: 6px; }
+  :global(.phone) .name { margin-top: 6px; font-size: 14px; }
+  :global(.phone) .hide { display: none; }
+  /* The series to go on with: one card, the others wait at its side. */
+  :global(.phone) .going { padding: 4px 0; }
+  :global(.phone) .going h2 { padding: 0 16px; font-size: 14px; font-weight: 500; color: var(--muted); }
+  :global(.phone) ol { margin-top: 6px; padding: 0 16px 4px; gap: 10px; scroll-snap-type: x mandatory; scroll-padding: 0 16px; scrollbar-width: none; }
+  :global(.phone) ol li { flex: 0 0 min(88%, 420px); scroll-snap-align: start; }
+  :global(.phone) ol li:only-child { flex-basis: 100%; }
+  :global(.phone) ol a { position: relative; display: flex; align-items: center; gap: 14px; padding: 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
+  :global(.phone) ol a > :global(.picture) { flex: none; width: 50px; }
+  :global(.phone) ol progress { height: 4px; }
+  .what { min-width: 0; flex: 1; }
+  :global(.phone) .what .name { margin: 0; font-size: 17px; }
+  .go { flex: none; display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%; background: var(--accent); color: var(--on-accent); }
 </style>

@@ -3,6 +3,7 @@
   --bg: #111316; --panel: #181b20; --raised: #22262d; --line: #333943;
   --text: #eceef1; --muted: #a9b1bd;
   --accent: #f5c52b; --on-accent: #17150a; --accent-text: #f5c52b;
+  --foot: 0px; /* the bar at the bottom of a phone */
   --ok: #7ad3a8; --error: #ff8a7a; --warn: #ffa95c; --info: #8db8ff; --on-error: #1e0b08;
 }
 :root[data-theme='light'] {
@@ -29,7 +30,7 @@ button, .button {
   display: inline-flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer;
   background: var(--raised); color: var(--text); text-decoration: none; font-weight: 500; white-space: nowrap;
 }
-button:hover:not(:disabled), .button:hover { border-color: var(--muted); }
+@media (hover: hover) { button:hover:not(:disabled), .button:hover { border-color: var(--muted); } }
 button:disabled { cursor: default; opacity: 0.5; }
 .primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 700; }
 .danger { background: transparent; border-color: var(--error); color: var(--error); font-weight: 700; }
@@ -55,3 +56,35 @@ th, td { padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-alig
 .badge.bad { background: var(--error); color: var(--on-error); }
 .filter { min-height: 36px; padding: 0 12px; background: transparent; }
 .filter[aria-pressed='true'] { background: var(--text); border-color: var(--text); color: var(--bg); font-weight: 700; }
+
+/* Above the rows of a wide table a few filters: on a phone they scroll sideways. */
+.chips { display: contents; }
+
+/* A phone, see phone in app.svelte.js. */
+.phone { --foot: calc(66px + env(safe-area-inset-bottom)); }
+.phone body { font-size: 15px; }
+.phone .small { font-size: 13px; }
+.phone :is(button, .button, select) { min-height: 48px; border-radius: 10px; }
+.phone input:not([type='range'], [type='checkbox'], [type='radio']) { min-height: 48px; border-radius: 10px; }
+.phone input:not([type='range'], [type='checkbox'], [type='radio']), .phone :is(select, textarea) { font-size: 16px; } /* smaller ones make some browsers zoom in */
+.phone .icon { flex: none; width: 48px; }
+.phone .body { padding: 8px 16px 28px; }
+.phone .card { border-radius: 12px; }
+.phone .chips { display: flex; gap: 8px; margin: 0 -16px; padding: 2px 16px; overflow-x: auto; scrollbar-width: none; }
+.phone .chips > * { flex: none; }
+.phone .filter { min-height: 38px; border-radius: 19px; }
+.phone .desk { display: none !important; }
+.phone input[type='range'] { min-height: 32px; }
+/* What can be done now takes the place of the menu at the bottom. */
+.actions {
+  position: fixed; inset: auto 0 0; z-index: 11; display: flex; align-items: center; gap: 10px; min-height: var(--foot);
+  padding: 8px 12px calc(8px + env(safe-area-inset-bottom)); background: var(--panel); border-top: 1px solid var(--line);
+}
+.phone .actions .tab { flex: 1; min-width: 0; flex-direction: column; gap: 4px; padding: 0; border: 0; background: none; font-size: 12px; }
+.phone .actions .tab.error { color: var(--error); }
+/* The rows of a table as cards. */
+.phone table.cards, .phone table.cards :is(tbody, td) { display: block; }
+.phone table.cards thead { display: none; }
+.phone table.cards tr { display: block; margin-bottom: 10px; padding: 12px 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
+.phone table.cards td { padding: 2px 0; border: 0; text-align: left; }
+.phone table.cards td:empty { display: none; }

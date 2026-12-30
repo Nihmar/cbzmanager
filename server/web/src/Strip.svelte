@@ -35,6 +35,7 @@
     return found
   }
   function restore() {
+    if (!stage) return // closed meanwhile
     const el = frames(place.file)[place.page]
     if (!el) return
     quiet = true
@@ -43,6 +44,7 @@
     requestAnimationFrame(() => requestAnimationFrame(() => (quiet = false)))
   }
   async function scrolled() {
+    if (!stage) return
     if (!quiet) {
       const at = look()
       if (at) {
@@ -60,7 +62,7 @@
   onMount(async () => {
     await add(first.file.path, first)
     restore()
-    stage.focus({ preventScroll: true })
+    stage?.focus({ preventScroll: true })
     scrolled()
   })
   // Another width moves everything: stay on the same spot.

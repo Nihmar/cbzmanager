@@ -1,15 +1,16 @@
 <script>
   import Icon from './Icon.svelte'
+  import { phone } from './app.svelte.js'
   import { t } from './i18n.svelte.js'
   import Picture from './Picture.svelte'
 
   let { src, label, title = label, note = '', badge = '', bad = false, selected, selecting = false, ratio, fit, filter, reading, onselect, ontoggle, onopen, onmenu, ...rest } = $props()
 </script>
 
-<li {...rest}>
+<li class={{ selecting }} {...rest}>
   <button
     type="button" class="tile plain" aria-pressed={selected} {title}
-    onclick={(e) => (e.pointerType === 'touch' && !selecting ? onopen(e) : onselect(e))}
+    onclick={(e) => ((phone.current || e.pointerType === 'touch') && !selecting ? onopen(e) : onselect(e))}
     ondblclick={onopen} oncontextmenu={onmenu}
     onkeydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); onopen(e) } }}
   >
@@ -36,4 +37,14 @@
   input { position: absolute; left: 10px; top: 10px; width: 20px !important; height: 20px !important; opacity: 0; }
   li:hover input, input:checked, input:focus-visible { opacity: 1; }
   @media (hover: none) { input { opacity: 1; } }
+  :global(.phone) li { padding: 3px; contain-intrinsic-size: auto 200px; }
+  :global(.phone) .selected { outline-width: 2px; }
+  :global(.phone) .frame, :global(.phone) .frame :global(.picture) { border-radius: 6px; }
+  :global(.phone) .tile { min-height: 0; border-radius: 6px; user-select: none; -webkit-touch-callout: none; }
+  :global(.phone) input {
+    left: 10px; top: 10px; width: 28px !important; height: 28px !important; opacity: 0; pointer-events: none; appearance: none;
+    border: 2px solid #fff; border-radius: 50%; background: rgb(17 19 22 / 0.55);
+  }
+  :global(.phone) .selecting input { opacity: 1; }
+  :global(.phone) input:checked { border-color: var(--accent); background: var(--accent) url('/tick.svg') center / 18px no-repeat; }
 </style>

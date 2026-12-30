@@ -1,9 +1,10 @@
 <script>
   import { onDestroy } from 'svelte'
-  import { api, app, go, link, url } from './app.svelte.js'
+  import { api, app, go, link, phone, stem, url } from './app.svelte.js'
   import Direction from './Direction.svelte'
   import Icon from './Icon.svelte'
   import { num, t } from './i18n.svelte.js'
+  import Menu from './Menu.svelte'
   import Picture from './Picture.svelte'
   import { spreads } from './spread.js'
   import Strip from './Strip.svelte'
@@ -17,6 +18,10 @@
   let failed = $state.raw([])
   let loaded = $state.raw({}) // page -> [width, height]
   let stage = $state()
+  let high = $state(0), broad = $state(0) // the size of the stage
+  let bars = $state(true) // on a phone a tap hides them
+  let menu = $state(null)
+  let dragged = $state(null) // page under the finger on the slider
   let strip = $state()
   let session = $state(0) // another strip starts when a file is chosen, not when one follows
   let part = $state(0)
@@ -84,7 +89,7 @@
   const file = (p, i = 0) => { if (p) location.replace(link('read', { path: p, n: i })) }
   function step(d) {
     if (!data) return
-    looking = false
+    looking = bars = false
     const to = d < 0 ? shown[0] - 1 : shown.at(-1) + 1
     if (to < 0) return
     if (to >= data.pages.length) return file(data.next)
@@ -108,8 +113,8 @@
   })
   let zoom = $derived.by(() => {
     if (!natural || !stage) return 1
-    if (mode === 'width') return Math.min(1.5, (stage.clientWidth - 2) / natural.w)
-    if (mode === 'height') return Math.min((stage.clientHeight - 2) / natural.h, (stage.clientWidth - 2) / natural.w)
+    if (mode === 'width') return Math.min(1.5, (broad - 2) / natural.w)
+    if (mode === 'height') return Math.min((high - 2) / natural.h, (broad - 2) / natural.w)
     return mode
   })
   // Zoom around the middle of what is visible, like the desktop app.
@@ -130,7 +135,41 @@
     const r = stage.getBoundingClientRect(), x = (e.clientX - r.left) / r.width
     if (x < 0.33) step(back)
     else if (x > 0.67) step(-back)
+    else if (phone.current) bars = !bars
   }
+  // A swipe turns the page, unless it is larger than the screen.
+  let touch = null
+  function touchstart(e) {
+    const wide = stage && stage.scrollWidth > stage.clientWidth + 2
+    touch = vertical || wide || e.touches.length > 1 || visualViewport.scale > 1.05 ? null : e.touches[0]
+  }
+  function touchend(e) {
+    if (!touch) return
+    const to = e.changedTouches[0], x = to.clientX - touch.clientX, y = to.clientY - touch.clientY
+    touch = null
+    if (Math.abs(x) > 50 && Math.abs(x) > 2 * Math.abs(y)) step(x > 0 ? back : -back)
+  }
+  function jump(i) {
+    dragged = null
+    looking = false
+    if (vertical) { // the strip starts again from there
+      app.route = { name: 'read', path, n: i }
+      part = 0
+      session++
+    }
+    show(i)
+  }
+  const full = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {})
+  onDestroy(() => { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}) })
+  const more = () => (menu = { title: stem(data.file.name), items: [
+    ...(vertical ? [] : [
+      { label: 'wholePage', icon: 'img', on: mode === 'height', run: () => (mode = 'height') },
+      { label: 'fitWidth', icon: 'rev', on: mode === 'width', run: () => (mode = 'width') },
+    ]),
+    ...(document.fullscreenEnabled ? [{ label: 'fullScreen', icon: 'eye', on: !!document.fullscreenElement, run: full }] : []),
+    ...(data.readonly ? [] : [{ label: 'editPage', icon: 'edit', line: true, run: () => go('archive', { path, edit: n }) }]),
+    { label: 'openSeries', icon: 'folder', line: data.readonly, run: leave },
+  ] })
   const leave = () => (data ? go('folder', { path: data.dir }) : history.back())
   function keydown(e) {
     if (e.altKey || e.ctrlKey || e.metaKey || e.target.closest('select')) return
@@ -154,33 +193,59 @@
 <svelte:window onkeydown={keydown} />
 <svelte:head><title>{data?.file.name ?? ''} · cbzmanager</title></svelte:head>
 
-<div class="reader">
+<div class={['reader', { bare: !bars }]}>
+  {#if phone.current}
+    {#if bars}
+      <header class="row over">
+        <button class="icon plain" onclick={leave} aria-label={t('close')}><Icon name="left" size={22} /></button>
+        <div class="grow name">
+          <strong>{stem(data?.file.name ?? '')}</strong>
+          {#if data?.pages.length}<div class="muted small">{t('page')} {dragged === null ? shown.map((i) => num(i + 1)).join('-') : num(dragged + 1)} {t('of')} {num(data.pages.length)}</div>{/if}
+        </div>
+        {#if data}<button class="icon plain" onclick={more} aria-label={t('more')}><Icon name="more" size={22} width={3} /></button>{/if}
+      </header>
+      {#if data}
+        <footer class="over col">
+          <div class="row" dir={way === 'rtl' ? 'rtl' : 'ltr'}>
+            <button class={['icon plain', way]} disabled={!data.prev} onclick={() => file(data.prev)} aria-label={t('previousFile')}><Icon name="first" size={22} /></button>
+            <input class="grow" type="range" min="0" max={Math.max(0, data.pages.length - 1)} value={dragged ?? n} oninput={(e) => (dragged = +e.target.value)} onchange={(e) => jump(+e.target.value)} aria-label={t('page')} />
+            <button class={['icon plain', way]} disabled={!data.next} onclick={() => file(data.next)} aria-label={t('nextFile')}><Icon name="last" size={22} /></button>
+          </div>
+          <div class="row">
+            {#if !vertical}<button class="grow" aria-pressed={two} onclick={() => (two = !two)}>{t('twoPages')}</button>{/if}
+            <Direction {path} value={data.direction} onchange={(direction) => { data = { ...data, direction }; session++ }} />
+          </div>
+        </footer>
+      {/if}
+    {/if}
+  {:else}
   <header class="row wrap">
     <button class="icon plain" onclick={leave} aria-label={t('close')} title={t('close')}><Icon name="x" /></button>
     <div class="grow name">
       <strong>{data?.file.name ?? ''}</strong>
       {#if data?.pages.length}<div class="muted small">{t('page')} {shown.map((i) => num(i + 1)).join('-')} {t('of')} {num(data.pages.length)}{vertical ? '' : ` · ${data.pages[n].name}`}{loaded[n] ? ` · ${loaded[n][0]} × ${loaded[n][1]}` : ''}</div>{/if}
     </div>
-    {#if data && !data.readonly}<a class="button" href={link('archive', { path, edit: n })}><Icon name="edit" /> <span class="wide">{t('edit')}</span></a>{/if}
+    {#if data && !data.readonly}<a class="button" href={link('archive', { path, edit: n })}><Icon name="edit" /> <span>{t('edit')}</span></a>{/if}
     {#if data}<Direction {path} value={data.direction} onchange={(direction) => { data = { ...data, direction }; session++ }} />{/if}
     {#if !vertical}
       <button class="filter" aria-pressed={two} onclick={() => (two = !two)}>{t('twoPages')}</button>
-      <button class="filter wide" aria-pressed={mode === 'width'} onclick={() => (mode = 'width')}>{t('fitWidth')}</button>
-      <button class="filter wide" aria-pressed={mode === 'height'} onclick={() => (mode = 'height')}>{t('fitHeight')}</button>
-      <button class="filter wide" aria-pressed={mode === 1} onclick={() => setZoom(1)}>100%</button>
+      <button class="filter" aria-pressed={mode === 'width'} onclick={() => (mode = 'width')}>{t('fitWidth')}</button>
+      <button class="filter" aria-pressed={mode === 'height'} onclick={() => (mode = 'height')}>{t('fitHeight')}</button>
+      <button class="filter" aria-pressed={mode === 1} onclick={() => setZoom(1)}>100%</button>
     {/if}
-    <button class="icon wide" onclick={() => larger(1 / 1.25)} aria-label={t('zoomOut')}>−</button>
+    <button class="icon" onclick={() => larger(1 / 1.25)} aria-label={t('zoomOut')}>−</button>
     <span class="percent">{vertical ? `${num(wide)} px` : `${num(zoom * 100)}%`}</span>
-    <button class="icon wide" onclick={() => larger(1.25)} aria-label={t('zoomIn')}>+</button>
+    <button class="icon" onclick={() => larger(1.25)} aria-label={t('zoomIn')}>+</button>
   </header>
+  {/if}
 
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions (the keys work everywhere) -->
-  <div class="middle" onwheel={wheel}>
+  <div class="middle" onwheel={wheel} ontouchstart={touchstart} ontouchend={touchend} onclick={() => { if (vertical && phone.current) bars = !bars }}>
     {#if vertical && data?.pages.length}
       {#key session}<Strip first={data} page={n} {part} width={wide} onplace={moved} />{/key}
     {:else}
       <button class="icon side left" onclick={() => step(back)} disabled={atEnd(back)} aria-label={t(back > 0 ? 'next' : 'previous')}><Icon name="left" /></button>
-      <div class="stage" bind:this={stage} onclick={click}>
+      <div class="stage" bind:this={stage} bind:clientHeight={high} bind:clientWidth={broad} onclick={click}>
         {#if error}<p class="error" role="alert">{error}</p>
         {:else if data && (shown.some((i) => failed.includes(i)) || !data.pages.length)}<p class="muted"><Icon name="warn" size={32} /> {t('pageDamaged')}</p>
         {:else if data}
@@ -196,7 +261,7 @@
     {/if}
   </div>
 
-  {#if data}
+  {#if data && !phone.current}
     <div class={['strip', way]} bind:this={strip}>
       <button class="icon turn" disabled={!data.prev} onclick={() => file(data.prev)} title={t('previousFile')} aria-label={t('previousFile')}><Icon name="first" /></button>
       {#if vertical}<progress class="grow" max={data.pages.length} value={n + 1} aria-label={t('page')}></progress>
@@ -211,6 +276,7 @@
     </div>
   {/if}
 </div>
+{#if menu}<Menu {...menu} onclose={() => (menu = null)} />{/if}
 
 <style>
   .reader { height: 100dvh; display: flex; flex-direction: column; }
@@ -228,5 +294,15 @@
   .strip.rtl { flex-direction: row; direction: rtl; } .strip.rtl .turn { transform: scaleX(-1); }
   .mini { flex: none; width: 40px; min-height: 0; padding: 0; border: 2px solid transparent; display: block; opacity: 0.6; content-visibility: auto; contain-intrinsic-size: 40px 60px; }
   .mini[aria-current] { border-color: var(--accent); opacity: 1; }
-  @media (max-width: 720px) { .side, .percent, .wide { display: none; } }
+  :global(.phone) .side { display: none; }
+  :global(.phone) .reader { position: fixed; inset: 0; background: #000; user-select: none; -webkit-touch-callout: none; }
+  :global(.phone) .stage { overscroll-behavior: none; touch-action: pan-x pan-y pinch-zoom; }
+  :global(.phone) .stage p { color: #eceef1; }
+  /* Over the page, which does not move when they come and go. */
+  .over { position: absolute; left: 0; right: 0; z-index: 3; background: var(--panel); border: 0 solid var(--line); }
+  header.over { top: 0; min-height: 60px; padding: 6px 8px; border-bottom-width: 1px; }
+  footer.over { bottom: 0; gap: 8px; padding: 8px 12px calc(10px + env(safe-area-inset-bottom)); border-top-width: 1px; }
+  .over .rtl { transform: scaleX(-1); }
+  .over [aria-pressed='true'] { border-color: var(--accent); color: var(--accent-text); }
+  .over :global(select) { flex: 1; }
 </style>

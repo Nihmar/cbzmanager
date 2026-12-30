@@ -1,13 +1,16 @@
 <script>
-  import { untrack } from 'svelte'
-  import { api, app, ask, attempt, base, folderActions, go, link, live, shortName, url } from './app.svelte.js'
+  import { onDestroy, untrack } from 'svelte'
+  import { api, app, ask, attempt, base, folderActions, go, link, live, phone, shortName, url } from './app.svelte.js'
   import Direction from './Direction.svelte'
   import Header from './Header.svelte'
   import Icon from './Icon.svelte'
   import { count, num, size, t } from './i18n.svelte.js'
   import Menu from './Menu.svelte'
   import Operation from './Operation.svelte'
+  import { resumeAt } from './pages.js'
+  import Picture from './Picture.svelte'
   import { Selection } from './selection.svelte.js'
+  import Sheet from './Sheet.svelte'
   import Tile from './Tile.svelte'
 
   let folder = $state.raw(null)
@@ -15,6 +18,7 @@
   let menu = $state(null)
   let panel = $state('') // the operation being set up
   const sel = new Selection()
+  onDestroy(() => sel.stop())
 
   let path = $derived(app.route.path)
   let from = $derived(folder?.inLibrary === false ? 'folders' : undefined)
@@ -38,7 +42,7 @@
   }
   $effect(() => {
     // Its own answer must not start it again.
-    if (untrack(() => folder)?.path !== path) { folder = null; panel = ''; sel.clear() }
+    if (untrack(() => folder)?.path !== path) { folder = null; panel = ''; sel.stop() }
     live.changes
     load(path)
   })
@@ -71,7 +75,7 @@
     const text = `${chosen.length === 1 ? chosen[0].name : count(chosen.length, 'file', 'files')} (${size(chosen.reduce((n, f) => n + f.size, 0))}). ${t('recoverable')}`
     if (!(await ask({ title: 'moveToTrashAsk', text, ok: 'moveToTrash' }))) return
     await attempt(() => api('POST', 'trash', {}, { paths: chosen.map((f) => f.path) }), t('moved'))
-    sel.clear()
+    sel.stop()
     load(path)
   }
   function moved(to) {
@@ -92,6 +96,22 @@
     ['delete', 'trash', scope.some((f) => !isCbr(f))],
     ['rename', 'edit', true],
   ].filter(([, , fits]) => fits))
+  // On a phone a short word says what an operation is, a hint the rest.
+  const hints = { validate: 'deepHint', webp: 'onlySmaller', rename: 'renameHint', cbr: 'cbrShort', delete: 'deleteHint' }
+  const operate = (skip = []) => operations.filter(([kind]) => !skip.includes(kind))
+    .map(([kind, icon], i) => ({ label: title(kind), icon, line: !i, hint: hints[kind] && t(hints[kind]), key: kind === 'validate' ? 'F8' : '', run: () => (panel = kind) }))
+  let next = $derived(resumeAt(files))
+  let seen = $derived(files.filter((f) => f.reading?.done).length)
+  const folderMenu = () => (menu = { title: folder.name, items: [
+    ...(files.length ? operate() : []), ...(folder.inLibrary ? folderActions(path, moved) : []),
+    { label: 'refresh', icon: 'rev', line: true, run: () => load(path) },
+  ] })
+  // What the bar of the selection does not show already.
+  const pickedMenu = () => (menu = { title: count(chosen.length, 'selectedOne', 'selected'), items: [
+    ...(chosen.length === 1 ? actions(chosen[0]).filter((a) => ['open', 'read', 'download', 'copyPath', 'rename', 'manageInfo'].includes(a.label)) : []),
+    ...operate(['validate', 'webp', ...(chosen.length === 1 ? ['rename'] : [])]),
+    ...marks().slice(0, 2).map((m, i) => ({ ...m, line: !i })),
+  ] })
   const title = (kind) => ({ cbr: 'cbrTitle', rename: 'renameAll' }[kind] ?? kind)
 
   const marks = () => [
@@ -106,11 +126,12 @@
     { label: 'rename', icon: 'edit', key: 'F2', run: () => rename(f) },
     { label: 'manageInfo', icon: 'info', run: () => go('comicinfo', { path: f.path }) },
     ...marks(),
-    ...operations.map(([kind, icon], i) => ({ label: title(kind), icon, line: !i, key: kind === 'validate' ? 'F8' : '', run: () => (panel = kind) })),
+    ...operate(),
     { label: 'moveToTrash', icon: 'trash', key: t('delKey'), danger: true, line: true, run: trash },
   ]
   function openMenu(e, f) {
     e.preventDefault()
+    if (phone.current) return sel.picking ? sel.toggle(f.path) : sel.start(f.path)
     if (!sel.has(f.path)) sel.set([f.path])
     menu = { x: e.clientX, y: e.clientY, items: actions(f) }
   }
@@ -129,18 +150,49 @@
 
 <svelte:window onkeydown={keydown} />
 
+{#if sel.picking}
+<Header title={count(sel.size, 'selectedOne', 'selected')} onleave={() => sel.stop()}>
+  <button class="plain all" onclick={() => sel.set(sel.size === order.length ? [] : order)}>{t(sel.size === order.length ? 'none' : 'everything')}</button>
+</Header>
+{:else}
 <Header
   title={folder?.name ?? base(path)}
   crumbs={[from ? [t('folders'), link('folders')] : [t('library'), link('library')], ...(folder?.up ? [[base(folder.up), link('folder', { path: folder.up })]] : [])]}
-  sub={folder && `${path} · ${count(files.length, 'archive', 'archives')} · ${size(total)}`}
+  sub={!phone.current && folder && `${path} · ${count(files.length, 'archive', 'archives')} · ${size(total)}`}
 >
   {#if files.some((f) => f.kind === 'chapter' && !isCbr(f))}<a class="button primary" href={link('merge', { path })}><Icon name="merge" /> {t('mergeTitle')}</a>{/if}
   {#if folder && files.length}<Direction {path} value={folder.direction} onchange={() => load(path)} />{/if}
   <button class="icon" onclick={() => load(path)} title={t('refresh') + ' (F5)'} aria-label={t('refresh')}><Icon name="rev" /></button>
   {#if folder?.inLibrary}<button class="icon" onclick={(e) => { const r = e.currentTarget.getBoundingClientRect(); menu = { x: r.left, y: r.bottom + 4, items: folderActions(path, moved) } }} title={t('folderActions')} aria-label={t('folderActions')}><Icon name="more" width={3} /></button>{/if}
+  {#snippet compact()}{#if folder}<button class="icon plain" onclick={folderMenu} aria-label={t('folderActions')}><Icon name="more" size={22} width={3} /></button>{/if}{/snippet}
 </Header>
+{/if}
 
-{#if files.length}
+{#if phone.current}
+  {#if files.length}
+    <div class="about row">
+      <div class="front"><Picture src={url('thumb', { path: files[0].path, n: -1, v: files[0].etag + front })} ratio="2 / 3" /></div>
+      <div class="col grow">
+        <strong>{groups.map(([key, l]) => count(l.length, ...{ volumeGroup: ['volume', 'volumes'], chapterGroup: ['chapter', 'chapters'] }[key] ?? ['other', 'others'])).join(', ')}</strong>
+        <span class="muted small">{size(total)}{seen ? ` · ${num(seen)} ${t(seen === 1 ? 'readOne' : 'readMany')}` : ''}</span>
+        <Direction {path} value={folder.direction} onchange={() => load(path)} />
+      </div>
+    </div>
+    <div class="about row">
+      <a class="button primary grow" href={link('read', { path: (next ?? files[0]).path })}><Icon name="play" width={2.2} /> <span class="cut">{next?.reading ? `${t('resume')} ${label(next)}` : next && seen ? `${t('read')} ${label(next)}` : t('read')}</span></a>
+      {#if files.some((f) => f.kind === 'chapter' && !isCbr(f))}<a class="button" href={link('merge', { path })}><Icon name="merge" /> {t('mergeShort')}</a>{/if}
+    </div>
+  {/if}
+  {#if sel.picking}
+    <div class="actions" role="toolbar" aria-label={t('selected')}>
+      <button class="tab" disabled={!sel.size} onclick={() => (panel = 'validate')}><Icon name="check" size={22} /> {t('validate')}</button>
+      <button class="tab" disabled={!chosen.some((f) => !isCbr(f))} onclick={() => (panel = 'webp')}><Icon name="img" size={22} /> WebP</button>
+      <button class="tab" disabled={!sel.size} onclick={() => mark(chosen.every((f) => f.reading?.done) ? 'unread' : 'read')}><Icon name="eye" size={22} /> {t(sel.size && chosen.every((f) => f.reading?.done) ? 'unreadShort' : 'readShort')}</button>
+      <button class="tab error" disabled={!sel.size} onclick={trash}><Icon name="trash" size={22} /> {t('trash')}</button>
+      <button class="tab" disabled={!sel.size} onclick={pickedMenu}><Icon name="more" size={22} width={3} /> {t('more')}</button>
+    </div>
+  {/if}
+{:else if files.length}
   <div class="bar row wrap">
     <strong>{sel.size ? count(sel.size, 'selectedOne', 'selected') : t('wholeSeries')}</strong>
     {#if sel.size}<button class="icon plain" onclick={() => sel.clear()} aria-label={t('clearSelection')} title={t('clearSelection')}><Icon name="x" /></button>{/if}
@@ -170,8 +222,9 @@
     {/if}
     {#each groups as [key, list], i (key)}
       <div class="row head">
-        <h2>{t(key)}</h2> <span class="muted">{num(list.length)}</span>
-        {#if !i}<span class="grow muted small hint">{t('selectHint')}</span>{/if}
+        <h2 class:grow={phone.current}>{t(key)}</h2> <span class="muted desk">{num(list.length)}</span>
+        {#if phone.current}{#if !i}<button class="plain all" disabled={sel.picking} onclick={() => sel.start()}>{t('select')}</button>{/if}
+        {:else if !i}<span class="grow muted small hint">{t('selectHint')}</span>{/if}
       </div>
       <ul>
         {#each list as f (f.path)}
@@ -181,9 +234,9 @@
             note={isCbr(f) ? t('readonlyCbr') : f.pending ? '…' : `${num(f.pages)} ${t('pagesShort')}`}
             badge={f.problems.length ? t('damaged') : isCbr(f) ? 'CBR' : ''} bad={f.problems.length > 0}
             reading={f.reading}
-            selected={sel.has(f.path)} selecting={sel.size > 0}
+            selected={sel.has(f.path)} selecting={sel.size > 0 || sel.picking}
             onselect={(e) => sel.click(f.path, order, e)} ontoggle={() => sel.toggle(f.path)}
-            onopen={() => open(f)} onmenu={(e) => openMenu(e, f)}
+            onopen={() => (phone.current ? read(f) : open(f))} onmenu={(e) => openMenu(e, f)}
           />
         {/each}
       </ul>
@@ -192,7 +245,10 @@
     {/each}
   </div>
   {#if panel}
-    {#key panel}<Operation kind={panel} {files} {chosen} title={title(panel)} onclose={() => (panel = '')} />{/key}
+    {#key panel}
+      {#if phone.current}<Sheet title={t(title(panel))} onclose={() => (panel = '')}><Operation kind={panel} {files} {chosen} title={title(panel)} onclose={() => (panel = '')} /></Sheet>
+      {:else}<Operation kind={panel} {files} {chosen} title={title(panel)} onclose={() => (panel = '')} />{/if}
+    {/key}
   {/if}
   </div>
 {/if}
@@ -207,5 +263,15 @@
   .head { margin-bottom: 14px; }
   .hint { text-align: right; }
   ul { list-style: none; margin: 0 0 28px; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 18px 16px; }
-  @media (max-width: 720px) { .hint { display: none; } .split { flex-direction: column-reverse; } .split > :global(*) { width: 100%; } }
+  .all { color: var(--accent-text); font-weight: 700; }
+  .about { gap: 14px; padding: 4px 16px 10px; }
+  .about .col { gap: 6px; align-items: flex-start; }
+  .about .front { flex: none; width: 76px; }
+  .about .button { min-width: 0; }
+  .about :global(select) { min-height: 40px; }
+  .cut { overflow: hidden; text-overflow: ellipsis; }
+  :global(.phone) .split { display: block; }
+  :global(.phone) .head { margin-bottom: 8px; min-height: 48px; }
+  :global(.phone) .head .all { margin-right: -14px; }
+  :global(.phone) ul { grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 8px 4px; margin: 0 -3px 20px; }
 </style>

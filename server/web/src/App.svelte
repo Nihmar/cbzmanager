@@ -1,5 +1,5 @@
 <script>
-  import { app, follow, link, live } from './app.svelte.js'
+  import { app, follow, link, live, phone } from './app.svelte.js'
   import Archive from './Archive.svelte'
   import Ask from './Ask.svelte'
   import ComicInfo from './ComicInfo.svelte'
@@ -16,27 +16,35 @@
   import Settings from './Settings.svelte'
   import Merge from './Merge.svelte'
   import MergeAll from './MergeAll.svelte'
+  import More from './More.svelte'
   import { applyTheme } from './theme.js'
   import Trash from './Trash.svelte'
 
-  const pages = { library: Library, folder: Folder, archive: Archive, comicinfo: ComicInfo, folders: Folders, jobs: Jobs, job: Job, merge: Merge, mergeall: MergeAll, health: Health, trash: Trash, settings: Settings }
-  const nav = [['library', 'lib'], ['folders', 'folder'], ['jobs', 'job'], ['health', 'heart'], ['trash', 'trash'], ['settings', 'gear']]
+  const pages = { library: Library, folder: Folder, archive: Archive, comicinfo: ComicInfo, folders: Folders, jobs: Jobs, job: Job, merge: Merge, mergeall: MergeAll, health: Health, trash: Trash, settings: Settings, more: More }
+  const all = [['library', 'lib'], ['folders', 'folder'], ['jobs', 'job'], ['health', 'heart'], ['trash', 'trash'], ['settings', 'gear']]
+  // A thumb reaches four of them, the others are behind the last one.
+  let nav = $derived(phone.current ? [...all.filter(([n]) => ['library', 'jobs', 'health'].includes(n)), ['more', 'menu']] : all)
   const counts = $derived({ jobs: live.active.filter((j) => j.state !== 'paused').length, health: live.bad })
 
   let Page = $derived(pages[app.route.name] ?? Library)
-  let active = $derived(app.route.from ?? (nav.some(([n]) => n === app.route.name) ? app.route.name : ({ job: 'jobs', mergeall: 'health' })[app.route.name] ?? 'library'))
+  let section = $derived(app.route.from ?? (all.some(([n]) => n === app.route.name) ? app.route.name : ({ job: 'jobs', mergeall: 'health', more: 'more' })[app.route.name] ?? 'library'))
+  let active = $derived(nav.some(([n]) => n === section) ? section : 'more')
 
   $effect(() => {
     document.documentElement.lang = i18n.lang
     localStorage.lang = i18n.lang
   })
+  $effect.pre(() => { document.documentElement.classList.toggle('phone', phone.current) })
   applyTheme()
   let j = $derived(live.active.find((a) => a.state === 'running' && !a.waiting)) // shown at the foot of the menu
   $effect(() => { if (!app.login) follow() })
 </script>
 
 {#if app.offline}<p class="offline error" role="alert">{t('offline')}</p>{/if}
-{#if app.toast}<p class={['toast', { error: app.toast.error }]} role={app.toast.error ? 'alert' : 'status'}>{app.toast.text}</p>{/if}
+{#key app.toast}
+  <!-- A popover, to be seen above an open dialog too. -->
+  {#if app.toast}<p class={['toast', { error: app.toast.error }]} role={app.toast.error ? 'alert' : 'status'} popover="manual" {@attach (el) => el.showPopover?.()}>{app.toast.text}</p>{/if}
+{/key}
 
 {#if app.question}<Ask />{/if}
 
@@ -50,7 +58,7 @@
       <a class="brand" href={link('library')}><img src="/icon.svg" alt="" width="30" height="30" /> cbzmanager</a>
       {#each nav as [name, icon] (name)}
         <a href={link(name)} aria-current={active === name ? 'page' : undefined} title={t(name)}>
-          <Icon name={icon} size={19} /> <span class="grow label">{t(name)}</span>
+          <span class="sign"><Icon name={icon} size={phone.current ? 22 : 19} /></span> <span class="grow label">{t(name)}</span>
           {#if counts[name]}<span class={['count', name]} title={name === 'jobs' ? `${num(counts[name])} ${t('underway')}` : undefined}>{num(counts[name])}</span>{/if}
         </a>
       {/each}
@@ -91,13 +99,23 @@
   main { min-width: 0; display: flex; flex-direction: column; }
   .offline { padding: 10px 24px; background: var(--raised); }
   .toast {
-    position: fixed; z-index: 30; left: 50%; bottom: 24px; transform: translateX(-50%); max-width: min(90vw, 560px);
-    padding: 12px 18px; background: var(--raised); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 8px 30px rgb(0 0 0 / 0.4);
+    position: fixed; z-index: 30; inset: auto auto calc(24px + var(--foot)) 50%; transform: translateX(-50%); width: max-content; max-width: min(90vw, 560px); margin: 0;
+    padding: 12px 18px; background: var(--raised); color: var(--text); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 8px 30px rgb(0 0 0 / 0.4);
   }
-  @media (max-width: 720px) {
-    .shell { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
-    .shell > nav { z-index: 10; height: auto; flex-direction: row; align-items: center; padding: 8px 12px; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--line); }
-    nav .brand { padding: 0 6px; font-size: 0; gap: 0; }
-    .label, nav .job, .version { display: none; }
+  .toast.error { color: var(--error); }
+  :global(.phone) .shell { display: block; min-height: 100dvh; }
+  :global(.phone) main { min-height: 100dvh; padding-bottom: var(--foot); }
+  :global(.phone) .shell > nav {
+    position: fixed; inset: auto 0 0; z-index: 10; height: var(--foot); flex-direction: row; justify-content: space-around; gap: 0;
+    padding: 6px 4px env(safe-area-inset-bottom); border-right: 0; border-top: 1px solid var(--line);
   }
+  :global(.phone:has(.actions)) .shell > nav { visibility: hidden; }
+  :global(.phone) nav a { position: relative; flex: 1; flex-direction: column; justify-content: center; gap: 3px; min-height: 0; padding: 0; font-size: 12px; background: none; color: var(--muted); }
+  :global(.phone) nav a[aria-current] { color: var(--text); }
+  :global(.phone) .sign { padding: 4px 18px; border-radius: 16px; }
+  :global(.phone) nav a[aria-current] .sign { background: var(--accent); color: var(--on-accent); }
+  :global(.phone) .label { flex: none; }
+  :global(.phone) .count { position: absolute; top: 0; left: calc(50% + 8px); font-weight: 700; }
+  :global(.phone) nav a[aria-current] .count.jobs { box-shadow: 0 0 0 1px var(--accent); }
+  :global(.phone) nav :is(.brand, .job, .version), :global(.phone) .version { display: none; }
 </style>

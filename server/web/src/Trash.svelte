@@ -1,11 +1,13 @@
 <script>
-  import { api, ask, attempt, base, link, live, toast } from './app.svelte.js'
+  import { api, ask, attempt, base, link, live, phone, toast } from './app.svelte.js'
   import Header from './Header.svelte'
   import Icon from './Icon.svelte'
   import { count, num, size, t, when } from './i18n.svelte.js'
+  import Menu from './Menu.svelte'
 
   let data = $state.raw(null)
   let backups = $state.raw([])
+  let menu = $state(null)
   let open = $state.raw(null) // { batch, files }
   async function load() {
     const [r, h] = await Promise.all([attempt(() => api('GET', 'trash')), attempt(() => api('GET', 'health'))])
@@ -46,9 +48,11 @@
   }
 </script>
 
-<Header title={t('trash')} sub={data && `${t('trashHint')} · ${size(total)} ${t('occupied')}${data.limitGB ? ` ${t('of')} ${data.limitGB} GB` : ''}`}>
+<Header title={t('trash')} sub={data && `${phone.current ? '' : t('trashHint') + ' · '}${size(total)} ${t('occupied')}${data.limitGB ? ` ${t('of')} ${data.limitGB} GB` : ''}`}>
   <a class="button" href={link('settings')}><Icon name="gear" /> {t('settings')}</a>
   <button class="danger" disabled={!data?.groups.length} onclick={() => purge({ all: 1 }, 'emptyTrashAsk')}>{t('emptyTrash')}</button>
+  {#snippet compact()}<button class="icon plain" aria-label={t('more')} onclick={() => (menu = { title: t('trash'), items: [
+    { label: 'emptyTrash', icon: 'trash', danger: true, disabled: !data?.groups.length, run: () => purge({ all: 1 }, 'emptyTrashAsk') }] })}><Icon name="more" size={22} width={3} /></button>{/snippet}
 </Header>
 
 {#if data}
@@ -57,7 +61,7 @@
       <div class="card row wrap"><span class="grow">{num(backups.count)} {t('oldBackups')}</span><button onclick={moveBackups}>{t('moveHere')}</button></div>
     {/if}
     {#if data.groups.length}
-      <div class="scroll"><table>
+      <div class="scroll"><table class="cards">
         <thead><tr><th>{t('content')}</th><th>{t('reason')}</th><th>{t('whenHead')}</th><th class="num">{t('weight')}</th><th>{t('left')}</th><th>{t('action')}</th></tr></thead>
         <tbody>
           {#each data.groups as g (g.batch)}
@@ -65,11 +69,12 @@
               <td class="name">
                 {#if g.files > 1}<button class="plain more" aria-expanded={open?.batch === g.batch} onclick={() => toggle(g)}><Icon name={open?.batch === g.batch ? 'up' : 'down'} /> <span><strong>{base(g.path)}</strong>, {count(g.files, 'archive', 'archives')}</span></button>
                 {:else}<strong>{base(g.path)}</strong>{/if}
+                {#if phone.current}<div class="muted small">{t('job_' + g.reason)} · {size(g.size)}<br />{when(g.time)}{#if data.days}{' '}· {t('left')} {count(daysLeft(g), 'day', 'days')}{/if}</div>{/if}
               </td>
-              <td>{t('job_' + g.reason)}</td>
-              <td class="muted">{when(g.time)}</td>
-              <td class="num">{size(g.size)}</td>
-              <td class="muted">{data.days ? count(daysLeft(g), 'day', 'days') : t('forever')}</td>
+              <td class="desk">{t('job_' + g.reason)}</td>
+              <td class="muted desk">{when(g.time)}</td>
+              <td class="num desk">{size(g.size)}</td>
+              <td class="muted desk">{data.days ? count(daysLeft(g), 'day', 'days') : t('forever')}</td>
               <td><div class="row">
                 <button onclick={() => restore({ batch: g.batch }, g.reason === 'folder' ? base(g.path) : undefined)}>{t('restore')}</button>
                 <button class="icon plain" onclick={() => purge({ batch: g.batch }, 'deleteForGood')} aria-label={t('deleteForGood')} title={t('deleteForGood')}><Icon name="x" /></button>
@@ -87,9 +92,18 @@
   </div>
 {/if}
 
+{#if menu}<Menu {...menu} onclose={() => (menu = null)} />{/if}
+
 <style>
   .scroll { overflow-x: auto; }
   .name { overflow-wrap: anywhere; min-width: 200px; }
   .more { padding: 0; white-space: normal; text-align: left; }
   .sub td:first-child { padding-left: 38px; }
+  /* What it is at the left, one under the other, and what to do at the right. */
+  :global(.phone) tr { display: grid !important; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; }
+  :global(.phone) td.name { min-width: 0; }
+  :global(.phone) .more { min-height: 32px; }
+  :global(.phone) td:last-child { align-self: center; }
+  :global(.phone) .sub { margin-left: 16px; }
+  :global(.phone) .sub td:first-child { padding-left: 0; font-size: 14px; }
 </style>

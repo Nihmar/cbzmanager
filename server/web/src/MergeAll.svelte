@@ -73,15 +73,16 @@
 
 <Header title={t('mergeAll')} sub={t('mergeAllSub')} crumbs={[[t('health'), link('health')]]}>
   <button onclick={look} disabled={looking || !rows?.some((r) => r.covers === 'unknown')}><Icon name="search" /> {t(looking ? 'lookingCovers' : 'lookNow')}</button>
+  {#snippet compact()}<button class="icon plain" onclick={look} disabled={looking || !rows?.some((r) => r.covers === 'unknown')} aria-label={t(looking ? 'lookingCovers' : 'lookNow')}><Icon name="search" size={22} /></button>{/snippet}
 </Header>
 
 {#if error}<p class="body error" role="alert">{error}</p>
 {:else if !rows}<p class="body muted">{t('loading')}</p>
 {:else}
   <div class="body col">
-    <div class="row wrap">
+    <div class="row wrap"><div class="chips">
       {#each kinds as k (k)}<button class="filter" aria-pressed={tab === k} onclick={() => { tab = k; most = step }}>{t('covers_' + k)} {num(rows.filter((r) => r.covers === k).length)}</button>{/each}
-    </div>
+    </div></div>
     <p class="muted small">{t('hint_covers_' + tab)}</p>
     <div class="row wrap options">
       <label class="check"><input type="checkbox" bind:checked={o.keepLast} /> {t('keepLast')}</label>
@@ -148,5 +149,9 @@
   ol .icon { flex: 1; min-width: 0; min-height: 28px; }
   .blank { aspect-ratio: 300 / 440; background: var(--raised); border-radius: 3px; }
   .options { gap: 10px 20px; }
+  :global(.phone) .row.wrap:has(> .chips) { display: block; }
+  :global(.phone) .foot { bottom: var(--foot); padding: 8px 16px; }
+  :global(.phone) .options > * { flex: 1 1 100%; }
+  :global(.phone) ol .icon { width: auto; min-height: 36px; }
   .foot { position: sticky; bottom: 0; z-index: 5; gap: 16px; padding: 12px 24px; background: var(--panel); border-top: 1px solid var(--accent); }
 </style>

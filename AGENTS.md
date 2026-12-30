@@ -65,6 +65,7 @@ first start and printed once. For UI work run `npm run dev` next to the server.
 | `web.go` | HTTP API and the embedded UI |
 | `web/src/` | Svelte UI; every string goes through `i18n.svelte.js` (English and Italian) |
 | `web/src/pages.js`, `metadata.js`, `colours.js`, `spread.js`, `bulk.js`, `selection.svelte.js` | Logic without a browser, tested by `web/test/` |
+| `web/src/Sheet.svelte`, `More.svelte`, `back.js` | Only on a phone: panels from the bottom, what is not in its menu, the back gesture |
 | `testdata/pages.json` | Page lists such as "1, 7-10, last 2": one table for the server's and the interface's tests |
 
 Decisions:
@@ -146,6 +147,13 @@ Decisions:
 - **One merge of a series at a time** (`queueMerge`): a second one would number
   its volumes as the first.
 - **Libraries never overlap**: the index has one row per path.
+- **One place decides what a phone is** (`phone` in `app.svelte.js`), and App
+  marks the page with the class `phone`: styles say `:global(.phone)`, never a
+  media query of their own. The same pages serve both; a phone shows `Menu` as a
+  sheet, `compact` instead of the buttons of a header, `.actions` in place of the
+  menu at the bottom, tables with the class `cards` as cards.
+- **Sheets are dialogs** and a selection holds a `CloseWatcher`, so the back
+  gesture closes them; both work over plain HTTP.
 - **EXIF rotation is applied when decoding** (`upright`), since browsers do it.
 - A series that cannot be read, or a library that suddenly looks empty, keeps
   its index: an unmounted share must not look like deleted files.

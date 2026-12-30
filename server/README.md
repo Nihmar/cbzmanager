@@ -27,6 +27,9 @@ this repository.
   only reads and suggests.
 - **Folders**: rename a whole series or move it to the trash, from the library or
   from its page; progress, direction and what can be undone go along.
+- **On a phone**: a menu at the bottom, actions in panels that rise from it, a
+  reader that fills the screen (tap the sides or swipe to turn, tap the middle
+  for the controls). Hold a cover or a page to select.
 - **Trash**: originals can be restored for 30 days.
 
 ## Install

@@ -1,7 +1,8 @@
 <script>
-  import { api, app, attempt, base, live, link, startJob } from './app.svelte.js'
+  import { api, app, attempt, base, live, link, phone, startJob } from './app.svelte.js'
   import Header from './Header.svelte'
   import Icon from './Icon.svelte'
+  import Menu from './Menu.svelte'
   import { count, errorText, num, t } from './i18n.svelte.js'
   import { infoJobs, shared } from './metadata.js'
 
@@ -13,6 +14,7 @@
   let v = $state({})
   let everywhere = $state(false)
   let showXml = $state(false)
+  let menu = $state(null)
   let permanent = $state(false)
   let etag = ''
 
@@ -63,6 +65,10 @@
   crumbs={[[base(dir), link('folder', { path: dir })], [base(path), link('archive', { path })]]}>
   {#if data?.xml}<button aria-pressed={showXml} onclick={() => (showXml = !showXml)}>{t(showXml ? 'showFields' : 'showXml')}</button>{/if}
   {#if data?.exists && !data.readonly}<button class="danger" onclick={remove}>{t('remove')}</button>{/if}
+  {#snippet compact()}{#if data?.exists}<button class="icon plain" aria-label={t('more')} onclick={() => (menu = { title: 'ComicInfo.xml', items: [
+    { label: showXml ? 'showFields' : 'showXml', icon: 'file', run: () => (showXml = !showXml) },
+    ...(data.readonly ? [] : [{ label: 'remove', icon: 'trash', danger: true, run: remove }]),
+  ] })}><Icon name="more" size={22} width={3} /></button>{/if}{/snippet}
 </Header>
 
 {#if error}<p class="body error" role="alert">{error}</p>
@@ -95,11 +101,13 @@
         <button type="button" onclick={() => fill(data.guess)}>{t('fromFileName')}</button>
         <button type="button" disabled={!data.previous} title={data.previousName} onclick={() => fill(shared(data.previous))}>{t('fromPrevious')}</button>
         <label class="check"><input type="checkbox" bind:checked={() => !permanent, (x) => (permanent = !x)} /> {t('keepOriginal')}</label>
-        <button class="primary" disabled={!Object.keys(changes).length}><Icon name="check" /> {t('save')}{Object.keys(changes).length ? ` (${num(Object.keys(changes).length)})` : ''}</button>
+        <button class={['primary', { fixed: phone.current }]} disabled={!Object.keys(changes).length}><Icon name="check" /> {t('save')}{Object.keys(changes).length ? ` (${num(Object.keys(changes).length)})` : ''}</button>
       </aside>
     {/if}
   </form>
 {/if}
+
+{#if menu}<Menu {...menu} onclose={() => (menu = null)} />{/if}
 
 <style>
   .split { display: flex; align-items: flex-start; }
@@ -110,5 +118,9 @@
   .changed > :global(*) { border-color: var(--accent); }
   pre { margin: 0; overflow: auto; font-size: 13px; }
   .panel { flex: none; position: sticky; top: 0; width: 300px; padding: 18px 20px 24px; background: var(--panel); border-left: 1px solid var(--line); }
-  @media (max-width: 720px) { .split { flex-direction: column; } .split > * { width: 100%; } .panel { position: static; border: 0; } }
+  :global(.phone) .split { flex-direction: column; }
+  :global(.phone) .split > * { width: 100%; }
+  :global(.phone) fieldset { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  :global(.phone) .panel { position: static; padding: 16px; border: 0; }
+  .fixed { position: sticky; bottom: calc(var(--foot) + 10px); }
 </style>

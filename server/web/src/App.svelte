@@ -1,6 +1,8 @@
 <script>
   import { app, follow, link, live } from './app.svelte.js'
+  import Archive from './Archive.svelte'
   import Ask from './Ask.svelte'
+  import ComicInfo from './ComicInfo.svelte'
   import Folder from './Folder.svelte'
   import Folders from './Folders.svelte'
   import Health from './Health.svelte'
@@ -16,7 +18,7 @@
   import { applyTheme } from './theme.js'
   import Trash from './Trash.svelte'
 
-  const pages = { library: Library, folder: Folder, folders: Folders, jobs: Jobs, job: Job, merge: Merge, health: Health, trash: Trash, settings: Settings }
+  const pages = { library: Library, folder: Folder, archive: Archive, comicinfo: ComicInfo, folders: Folders, jobs: Jobs, job: Job, merge: Merge, health: Health, trash: Trash, settings: Settings }
   const nav = [['library', 'lib'], ['folders', 'folder'], ['jobs', 'job'], ['health', 'heart'], ['trash', 'trash'], ['settings', 'gear']]
   const counts = $derived({ jobs: live.active.length, health: live.bad })
 

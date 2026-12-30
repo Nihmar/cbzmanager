@@ -48,7 +48,9 @@ first start and printed once. For UI work run `npm run dev` next to the server.
 | `trash.go` | Replacing, removing, restoring and renaming archives; recovery after a crash |
 | `jobs.go` | Persistent job queue with two lanes (user, night), live events |
 | `merge.go` | Chapters into volumes: planning (rules of `uservicemerge.pas`), writing, undoing, cover suggestions |
-| `comicinfo.go` | Reading and writing `ComicInfo.xml`, unknown elements kept |
+| `edit.go` | Page editing: unsaved edits kept in the database, size/colours/cuts of a page, saving |
+| `comicinfo.go` | Reading and writing `ComicInfo.xml`, unknown elements kept; one or many files |
+| `imagesearch.go` | Image search on nine sources and downloads from public addresses only |
 | `health.go` | What the index says needs attention |
 | `ops.go` | Validate, WebP, CBR to CBZ, ComicInfo removal, page deletion |
 | `auth.go` | Password and signed session cookies |
@@ -80,6 +82,16 @@ Decisions:
   type, so `decode` converts it (`studioRange`). Never use its output directly.
 - **Pages are always taken in name order**, also where the Lazarus app used the
   order inside the archive.
+- **Edits live on the server until saved** (`edits`, `pictures`): the browser
+  sends the whole list of pages after every change. Saving copies untouched
+  pages without recompressing them and renumbers only when the names do not
+  follow the order. A file that changed meanwhile refuses the save.
+- **Colours are one matrix plus gamma**, computed in `web/src/colours.js` and
+  used by both the SVG preview and the server: never add a step that the
+  matrix cannot express without changing both.
+- **Outgoing requests** carry a generic User-Agent and go only to public
+  addresses (`publicOnly`); nothing about the user or the library is sent
+  besides the words typed in the search.
 - A series that cannot be read, or a library that suddenly looks empty, keeps
   its index: an unmounted share must not look like deleted files.
 

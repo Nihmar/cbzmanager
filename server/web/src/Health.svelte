@@ -55,7 +55,8 @@
                 {:else}{t('detail_' + tab)}{/if}
               </td>
               <td><div class="row">
-                {#if tab === 'damaged' || tab === 'wide'}<a class="button" href={link('read', { path: r.path, n: firstBad(r) })}>{t('seePages')}</a>
+                {#if tab === 'wide'}<a class="button" href={link('archive', { path: r.path, edit: 0 })}>{t('cut')}</a>
+                {:else if tab === 'damaged'}<a class="button" href={link('read', { path: r.path, n: firstBad(r) })}>{t('seePages')}</a>
                 {:else if tab === 'backup'}<button onclick={() => trash([r.path])}>{t('moveToTrash')}</button>
                 {:else if tab === 'names'}<button onclick={() => rename(r)}>{t('rename')}</button>
                 {:else if tab === 'cbr'}<button onclick={() => startJob('cbr', [r.path], { keepInfo: true })}>{t('convert')}</button>

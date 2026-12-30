@@ -86,6 +86,7 @@
       <strong>{data?.file.name ?? ''}</strong>
       {#if data?.pages.length}<div class="muted small">{t('page')} {num(n + 1)} {t('of')} {num(data.pages.length)} · {data.pages[n].name}{natural ? ` · ${natural.w} × ${natural.h}` : ''}</div>{/if}
     </div>
+    {#if data && !data.readonly}<a class="button" href={link('archive', { path, edit: n })}><Icon name="edit" /> {t('edit')}</a>{/if}
     <button class="filter" aria-pressed={mode === 'width'} onclick={() => (mode = 'width')}>{t('fitWidth')}</button>
     <button class="filter" aria-pressed={mode === 'height'} onclick={() => (mode = 'height')}>{t('fitHeight')}</button>
     <button class="filter" aria-pressed={mode === 1} onclick={() => setZoom(1)}>100%</button>

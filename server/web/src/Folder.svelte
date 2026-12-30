@@ -52,6 +52,7 @@
     return name.startsWith(prefix + ' - ') ? name.slice(prefix.length + 3) : name.startsWith(prefix + ' V') ? name.slice(prefix.length + 1) : name
   }
 
+  const open = (f) => go('archive', { path: f.path })
   const read = (f) => go('read', { path: f.path })
   async function copy(f) {
     await attempt(() => navigator.clipboard.writeText(f.path), t('copied'))
@@ -80,10 +81,12 @@
   const title = (kind) => (kind === 'cbr' ? 'cbrTitle' : kind)
 
   const actions = (f) => [
-    { label: 'read', icon: 'eye', key: '↵', run: () => read(f) },
+    { label: 'open', icon: 'folder', key: '↵', run: () => open(f) },
+    { label: 'read', icon: 'eye', key: t('space'), run: () => read(f) },
     { label: 'download', icon: 'down', href: url('download', { path: f.path }) },
     ...(navigator.clipboard ? [{ label: 'copyPath', icon: 'file', run: () => copy(f) }] : []),
     { label: 'rename', icon: 'edit', key: 'F2', run: () => rename(f) },
+    { label: 'manageInfo', icon: 'info', run: () => go('comicinfo', { path: f.path }) },
     ...operations.map(([kind, icon], i) => ({ label: title(kind), icon, line: !i, key: kind === 'validate' ? 'F8' : '', run: () => (panel = kind) })),
     { label: 'moveToTrash', icon: 'trash', key: t('delKey'), danger: true, line: true, run: trash },
   ]
@@ -97,6 +100,7 @@
     if (e.target.closest('input, select, textarea, dialog') || menu) return
     if (e.key === 'a' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); sel.set(order) }
     else if (e.key === 'Escape') sel.clear()
+    else if (e.key === ' ' && chosen.length === 1 && !e.target.closest('button:not(.tile), a')) { e.preventDefault(); read(chosen[0]) }
     else if (e.key === 'F8') { e.preventDefault(); panel = 'validate' }
     else if (e.key === 'F2' && chosen.length === 1) { e.preventDefault(); rename(chosen[0]) }
     else if (e.key === 'Delete' && chosen.length) trash()
@@ -117,9 +121,9 @@
 
 {#if files.length}
   <div class="bar row wrap">
-    <strong>{sel.size ? `${num(sel.size)} ${t('selected')}` : t('wholeSeries')}</strong>
+    <strong>{sel.size ? count(sel.size, 'selectedOne', 'selected') : t('wholeSeries')}</strong>
     {#if sel.size}<button class="icon plain" onclick={() => sel.clear()} aria-label={t('clearSelection')} title={t('clearSelection')}><Icon name="x" /></button>{/if}
-    {#if chosen.length === 1}<button onclick={() => read(chosen[0])}><Icon name="eye" /> {t('read')}</button>{/if}
+    {#if chosen.length === 1}<button onclick={() => open(chosen[0])}><Icon name="folder" /> {t('open')}</button>{/if}
     {#each operations as [kind, icon] (kind)}
       <button aria-pressed={panel === kind} onclick={() => (panel = panel === kind ? '' : kind)}><Icon name={icon} /> {t(title(kind))}</button>
     {/each}
@@ -156,7 +160,7 @@
             badge={f.problems.length ? t('damaged') : isCbr(f) ? 'CBR' : ''} bad={f.problems.length > 0}
             selected={sel.has(f.path)}
             onselect={(e) => sel.click(f.path, order, e)} ontoggle={() => sel.toggle(f.path)}
-            onopen={() => read(f)} onmenu={(e) => openMenu(e, f)}
+            onopen={() => open(f)} onmenu={(e) => openMenu(e, f)}
           />
         {/each}
       </ul>

@@ -25,6 +25,8 @@ this repository.
   or the internet (AVIF becomes WebP).
 - **Background work**: a queue that survives restarts, and night analysis that
   only reads and suggests.
+- **Folders**: rename a whole series or move it to the trash, from the library or
+  from its page; progress, direction and what can be undone go along.
 - **Trash**: originals can be restored for 30 days.
 
 ## Install

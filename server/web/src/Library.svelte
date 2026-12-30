@@ -1,8 +1,9 @@
 <script>
-  import { api, app, attempt, base, link, live, shortName, url } from './app.svelte.js'
+  import { api, app, attempt, base, folderActions, go, link, live, shortName, url } from './app.svelte.js'
   import Header from './Header.svelte'
   import Icon from './Icon.svelte'
   import { count, num, size, t } from './i18n.svelte.js'
+  import Menu from './Menu.svelte'
   import Picture from './Picture.svelte'
 
   let data = $state.raw(null)
@@ -12,6 +13,18 @@
   let filter = $state('all')
   let sort = $state(localStorage.sort || 'byName')
   let width = $state(Number(localStorage.coverWidth) || 150)
+
+  let menu = $state(null)
+  function openMenu(e, s) {
+    e.preventDefault()
+    const r = e.currentTarget.getBoundingClientRect()
+    const at = e.type === 'contextmenu' && e.clientX ? { x: e.clientX, y: e.clientY } : { x: r.left, y: r.bottom + 4 }
+    menu = { ...at, items: [
+      { label: 'open', icon: 'folder', run: () => go('folder', { path: s.path }) },
+      ...(s.chapters > s.cbr ? [{ label: 'mergeTitle', icon: 'merge', run: () => go('merge', { path: s.path }) }] : []),
+      ...folderActions(s.path, load),
+    ] }
+  }
 
   async function load() {
     try {
@@ -117,8 +130,8 @@
 
   <ul style:--cover="{width}px">
     {#each shown as s (s.path)}
-      <li>
-        <a href={link('folder', { path: s.path })} title={s.name}>
+      <li class="series">
+        <a href={link('folder', { path: s.path })} title={s.name} oncontextmenu={(e) => openMenu(e, s)}>
           <Picture src={coverOf(s)}>
             <span class="badges">
               {#if s.bad}<span class="badge bad">{num(s.bad)} {t('damaged')}</span>
@@ -128,11 +141,14 @@
           <div class="name">{s.name}</div>
           <div class="muted small">{contents(s)}<br />{size(s.size)}</div>
         </a>
+        <button class="icon hide" onclick={(e) => openMenu(e, s)} title={t('folderActions')} aria-label="{t('folderActions')}: {s.name}"><Icon name="more" width={3} /></button>
       </li>
     {/each}
   </ul>
   {#if !shown.length}<p class="notice muted">{t(data.scanning ? 'scanning' : 'nothing')}</p>{/if}
 {:else if !error}<p class="notice muted">{t('loading')}</p>{/if}
+
+{#if menu}<Menu {...menu} onclose={() => (menu = null)} />{/if}
 
 <style>
   .search { position: relative; flex: 0 1 280px; color: var(--muted); }
@@ -146,6 +162,7 @@
     display: grid; grid-template-columns: repeat(auto-fill, minmax(min(var(--cover), 100%), 1fr)); gap: 22px 18px;
   }
   li { min-width: 0; content-visibility: auto; contain-intrinsic-size: auto 300px; }
+  .series { position: relative; }
   li a { display: block; color: var(--text); text-decoration: none; }
   .badges { position: absolute; left: 6px; bottom: 6px; }
   .going { padding: 16px 24px 4px; }

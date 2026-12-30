@@ -1,6 +1,6 @@
 <script>
   import { untrack } from 'svelte'
-  import { api, app, ask, attempt, base, go, link, live, shortName, url } from './app.svelte.js'
+  import { api, app, ask, attempt, base, folderActions, go, link, live, shortName, url } from './app.svelte.js'
   import Direction from './Direction.svelte'
   import Header from './Header.svelte'
   import Icon from './Icon.svelte'
@@ -74,6 +74,10 @@
     sel.clear()
     load(path)
   }
+  function moved(to) {
+    const next = to || folder.up
+    location.replace(next ? link('folder', { path: next }) : link('library')) // the old address leads nowhere
+  }
   async function mark(state) {
     if (await attempt(() => api('POST', 'reading', {}, { paths: chosen.map((f) => f.path), state }))) load(path)
   }
@@ -127,12 +131,13 @@
 
 <Header
   title={folder?.name ?? base(path)}
-  crumbs={[from ? [t('folders'), link('folders')] : [t('library'), link('library')]]}
+  crumbs={[from ? [t('folders'), link('folders')] : [t('library'), link('library')], ...(folder?.up ? [[base(folder.up), link('folder', { path: folder.up })]] : [])]}
   sub={folder && `${path} · ${count(files.length, 'archive', 'archives')} · ${size(total)}`}
 >
   {#if files.some((f) => f.kind === 'chapter' && !isCbr(f))}<a class="button primary" href={link('merge', { path })}><Icon name="merge" /> {t('mergeTitle')}</a>{/if}
   {#if folder && files.length}<Direction {path} value={folder.direction} onchange={() => load(path)} />{/if}
   <button class="icon" onclick={() => load(path)} title={t('refresh') + ' (F5)'} aria-label={t('refresh')}><Icon name="rev" /></button>
+  {#if folder?.inLibrary}<button class="icon" onclick={(e) => { const r = e.currentTarget.getBoundingClientRect(); menu = { x: r.left, y: r.bottom + 4, items: folderActions(path, moved) } }} title={t('folderActions')} aria-label={t('folderActions')}><Icon name="more" width={3} /></button>{/if}
 </Header>
 
 {#if files.length}

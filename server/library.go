@@ -269,6 +269,12 @@ func (a *App) touch(path string) {
 	st, err := os.Stat(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		err = forget(a.db, path)
+	} else if err == nil && st.IsDir() { // back from the trash
+		var files []file
+		files, err = walkSeries("", path)
+		for _, f := range files {
+			a.touch(f.path)
+		}
 	} else if err == nil {
 		for _, root := range a.Settings().Libraries {
 			rel, e := filepath.Rel(root, path)

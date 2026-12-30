@@ -46,6 +46,7 @@ first start and printed once. For UI work run `npm run dev` next to the server.
 | `images.go` | Decoding, thumbnails, front of a flat jacket, volume-cover heuristic |
 | `files.go` | Writing new files and reading them back |
 | `trash.go` | Replacing, removing, restoring and renaming archives; recovery after a crash |
+| `folders.go` | Renaming a whole folder of a library, or moving it to the trash |
 | `jobs.go` | Persistent job queue with two lanes (user, night), live events |
 | `merge.go` | Chapters into volumes: planning (rules of `uservicemerge.pas`), writing, undoing, cover suggestions |
 | `edit.go` | Page editing: unsaved edits kept in the database, size/colours/cuts of a page, saving |
@@ -138,6 +139,12 @@ Decisions:
   folder that changed since is refused, the others go on.
 - **`/opds` takes the password with every request** (Basic) and hands files and
   pictures to the handlers of `/api`: never add a second way to read a path.
+- **A folder goes to the trash as one thing**, with whatever else it holds: one
+  row, one rename. Only folders inside a library, never one a job is writing in.
+  Renaming one rewrites every stored path (`renameFolder` lists the columns): a
+  new column holding a path must be added there.
+- **One merge of a series at a time** (`queueMerge`): a second one would number
+  its volumes as the first.
 - **Libraries never overlap**: the index has one row per path.
 - **EXIF rotation is applied when decoding** (`upright`), since browsers do it.
 - A series that cannot be read, or a library that suddenly looks empty, keeps

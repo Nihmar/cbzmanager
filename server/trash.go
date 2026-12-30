@@ -60,7 +60,7 @@ func (a *App) replace(batch int64, reason, path, etag string, data []byte, perma
 		return err
 	}
 	hash := sha256.Sum256(data)
-	id, stored, err := a.stash(batch, reason, path, st, hex.EncodeToString(hash[:]))
+	id, stored, err := a.stash(batch, reason, path, st.Size(), hex.EncodeToString(hash[:]))
 	if err != nil {
 		return err
 	}
@@ -144,7 +144,7 @@ func (a *App) discard(batch int64, reason, path, etag string, permanent bool) er
 	if !st.Mode().IsRegular() {
 		return fs.ErrNotExist
 	}
-	id, _, err := a.stash(batch, reason, path, st, "")
+	id, _, err := a.stash(batch, reason, path, st.Size(), "")
 	if err != nil {
 		return err
 	}
@@ -177,7 +177,7 @@ func (a *App) settle(id int64, permanent bool) {
 }
 
 // stash records and performs the move of path into the trash.
-func (a *App) stash(batch int64, reason, path string, st fs.FileInfo, hash string) (id int64, stored string, err error) {
+func (a *App) stash(batch int64, reason, path string, size int64, hash string) (id int64, stored string, err error) {
 	name := strconv.FormatInt(time.Now().UnixNano(), 36)
 	for _, dir := range a.trashDirs(path) {
 		stored = filepath.Join(dir, name, filepath.Base(path))
@@ -186,7 +186,7 @@ func (a *App) stash(batch int64, reason, path string, st fs.FileInfo, hash strin
 		}
 		var r sql.Result
 		r, err = a.db.Exec(`INSERT INTO trash (batch, reason, path, stored, size, time, hash) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-			batch, reason, path, stored, st.Size(), time.Now().Unix(), hash)
+			batch, reason, path, stored, size, time.Now().Unix(), hash)
 		if err != nil {
 			return 0, "", err
 		}
@@ -287,7 +287,7 @@ func (a *App) recover() error {
 				// Most likely our own half-written file, but somebody may have
 				// put another one here since: it goes to the trash as well.
 				if pathErr == nil {
-					id, _, err := a.stash(newBatch(), "interrupted", t.path, st, "")
+					id, _, err := a.stash(newBatch(), "interrupted", t.path, st.Size(), "")
 					if err != nil {
 						log.Printf("trash: %v", err)
 						return
@@ -341,7 +341,10 @@ func newBatch() int64 { return -time.Now().UnixNano() }
 func (a *App) purge(where string, args ...any) (n int, err error) {
 	rows, err := a.trashRows(`done = 1 AND `+where, args...)
 	for _, t := range rows {
-		e := os.Remove(t.stored)
+		_, e := os.Lstat(t.stored)
+		if e == nil {
+			e = os.RemoveAll(t.stored) // a file or a whole folder
+		}
 		if errors.Is(e, fs.ErrNotExist) {
 			// Gone already, unless the whole disk is missing.
 			if _, e = os.Stat(filepath.Dir(filepath.Dir(filepath.Dir(t.stored)))); errors.Is(e, fs.ErrNotExist) {

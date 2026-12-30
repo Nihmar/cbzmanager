@@ -204,7 +204,7 @@ func TestSafeReplacement(t *testing.T) {
 	} {
 		reset()
 		hash := "11507a0e2f5e69d5dfa40a62a1bd7b6ee57e6bcd85c67c9b8431b36fff21c437" // of "new"
-		if _, _, err := a.stash(1, "x", p, st, hash); err != nil {
+		if _, _, err := a.stash(1, "x", p, st.Size(), hash); err != nil {
 			t.Fatal(err)
 		}
 		if crash.left != "" {

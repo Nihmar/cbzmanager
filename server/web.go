@@ -207,7 +207,9 @@ func (a *App) routes(api *http.ServeMux, auth *Auth) {
 	})
 	api.HandleFunc("POST /api/upload", reply(a.upload))
 
-	api.HandleFunc("GET /api/events", a.events)
+	api.HandleFunc("GET /api/events", func(w http.ResponseWriter, r *http.Request) {
+		a.events(w, r, func() bool { return auth.valid(r) })
+	})
 	api.HandleFunc("GET /api/status", reply(func(*http.Request) (any, error) { return a.status() }))
 	api.HandleFunc("POST /api/jobs", reply(func(r *http.Request) (any, error) {
 		in, err := readJSON[struct {

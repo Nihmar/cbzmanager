@@ -747,8 +747,9 @@ func (a *App) status() (any, error) {
 	return map[string]any{"changes": a.changes.Load(), "scanning": a.scanning, "bad": bad, "active": active, "recent": recent}, err
 }
 
-// events streams the status whenever it changed, at most twice a second.
-func (a *App) events(w http.ResponseWriter, r *http.Request) {
+// events streams the status whenever it changed, at most twice a second, for as
+// long as the session is good: a new password ends it.
+func (a *App) events(w http.ResponseWriter, r *http.Request, valid func() bool) {
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-store")
 	out := http.NewResponseController(w)
@@ -757,6 +758,9 @@ func (a *App) events(w http.ResponseWriter, r *http.Request) {
 	last, sent := int64(-1), time.Time{}
 	for {
 		if now := a.rev.Load() + a.changes.Load(); now != last || time.Since(sent) > 20*time.Second {
+			if !valid() {
+				return
+			}
 			last, sent = now, time.Now()
 			v, err := a.status()
 			if err != nil {

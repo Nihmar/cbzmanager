@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -293,5 +294,42 @@ func TestStopping(t *testing.T) {
 	}
 	if got := read(t, filepath.Join(a.uploads(), "x.cbz")); got != "abcd" {
 		t.Errorf("%q", got)
+	}
+}
+
+func TestEventsEndWithTheSession(t *testing.T) {
+	a := testApp(t, t.TempDir())
+	c := newClient(t, a)
+	srv := httptest.NewServer(c.h)
+	defer srv.Close()
+	r, _ := http.NewRequest("GET", srv.URL+"/api/events", nil)
+	r.Header.Set("Cookie", c.cookie)
+	w, err := http.DefaultClient.Do(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer w.Body.Close()
+	lines := bufio.NewScanner(w.Body)
+	next := func() string {
+		for lines.Scan() {
+			if lines.Text() != "" {
+				return lines.Text()
+			}
+		}
+		return ""
+	}
+	if got := next(); !strings.HasPrefix(got, `data: {"active":[],`) {
+		t.Fatalf("first message: %q", got)
+	}
+	a.changes.Add(1)
+	if got := next(); !strings.Contains(got, `"changes":1`) {
+		t.Errorf("second message: %q", got)
+	}
+	c.auth.mu.Lock()
+	c.auth.hash = []byte("another key")
+	c.auth.mu.Unlock()
+	a.changes.Add(1)
+	if got := next(); got != "" {
+		t.Errorf("after the password changed: %q", got)
 	}
 }

@@ -1,9 +1,10 @@
 # cbzmanager
 
-## Two projects in this repo
+## Projects in this repo
 
 | Project | Location | Status |
 |---------|----------|--------|
+| Web server (successor) | `server/` | In progress: Go server + Svelte UI on port 7777 |
 | Lazarus GUI target (active) | `/` (root) | Ported — GUI + headless CLI |
 | Flutter port | `flutter/` | Active port (engine + GUI + headless CLI) |
 | Python CLI reference | `porting/cbz_manager/` | **Not tracked** (see below) |
@@ -19,6 +20,45 @@ in CI or on a fresh clone.
 > the Lazarus GUI (`TDeletePagesThread`, `MnuDeletePages`), because it covers
 > deleting a page range from several archives at once.
 
+## Web server (`server/`)
+
+The successor of every other implementation: one Go executable with the Svelte
+UI embedded, for a PC or a Docker container. The Lazarus app stays the
+behavioural reference until the server covers all of its functions.
+
+```bash
+cd server/web && npm ci && npm run build   # UI into web/dist (embedded, not tracked)
+cd server && go vet ./... && go test -race ./...
+CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o cbzmanager .
+./cbzmanager -library DIR [-data DIR] [-listen :7777]
+```
+
+`CBZMANAGER_PASSWORD` sets the password; without it one is generated on the
+first start and printed once. For UI work run `npm run dev` next to the server.
+
+| File | Role |
+|------|------|
+| `main.go` | Flags, startup, shutdown |
+| `names.go` | Volume/chapter/special/backup by file name (same rules as `uservicemerge.pas`) |
+| `library.go` | SQLite index and the read-only library scan |
+| `cover.go` | Series thumbnails, stored in the index |
+| `auth.go` | Password and signed session cookies |
+| `web.go` | HTTP API and the embedded UI |
+| `web/src/` | Svelte UI; every string goes through `i18n.svelte.js` (English and Italian) |
+
+Decisions:
+
+- **Archives are built and verified in RAM**, never through temporary files.
+  The original then moves to the trash and the new file is written.
+- **Trash with 30-day restore** replaces the `_OLD.cbz` backups.
+- **Unattended jobs only analyse and suggest**; changing a file always takes a
+  user action.
+- **Home network or VPN only**, plain HTTP behind one password.
+- **No cgo.** WebP encoding will use `gen2brain/webp`: the system libwebp when
+  present (as fast as cgo), the embedded copy otherwise (about 5 times slower).
+- A series that cannot be read, or a library that suddenly looks empty, keeps
+  its index: an unmounted share must not look like deleted files.
+
 ## Commit hygiene
 
 **Make as many commits as possible: one logical change per commit, committed as
@@ -33,8 +73,8 @@ soon as it is complete.** Never batch unrelated work into a single commit.
   imperative mood (`feat`/`fix`/`docs`/`test`/`refactor`/`chore`; scope e.g.
   `flutter`), with a short bullet body explaining the *why* when it is not
   obvious.
-- A green `flutter analyze` + `flutter test` (or `make test` on the Lazarus side)
-  is the minimum bar before committing.
+- A green `flutter analyze` + `flutter test` (`make test` on the Lazarus side,
+  `go vet` + `go test -race` in `server/`) is the minimum bar before committing.
 
 ## Lazarus GUI (root — target for porting)
 

@@ -321,6 +321,42 @@ func TestJobNumbersAreNotReused(t *testing.T) {
 	}
 }
 
+func TestExpand(t *testing.T) {
+	a, root := testLibrary(t)
+	akira := filepath.Join(root, "Akira")
+	v1, ch, sp := filepath.Join(akira, "Akira V001.cbz"), filepath.Join(akira, "Akira - 0010.cbz"), filepath.Join(akira, "Specials", "Akira - SP01.cbz")
+	check := func(when string, want []string, paths ...string) {
+		t.Helper()
+		got, err := a.expand(paths, isCBZ)
+		slices.Sort(got)
+		slices.Sort(want)
+		if err != nil || !slices.Equal(got, want) {
+			t.Errorf("%s: %v %v", when, got, err)
+		}
+	}
+	check("not scanned yet", []string{v1, ch, sp}, akira)
+	mustScan(t, a)
+	check("a folder", []string{v1, ch, sp}, akira)
+	check("a file twice, and its folder", []string{v1, ch, sp}, v1, akira, v1+"/.", akira+"/")
+	check("a library", []string{v1, ch, sp, filepath.Join(root, "Pluto", "Pluto - 0001.cbz")}, root)
+	for _, p := range []string{filepath.Join(akira, "none.cbz"), "/etc/passwd", filepath.Join(root, ".Trash-1000"), "Akira"} {
+		if got, err := a.expand([]string{p}, isCBZ); err == nil {
+			t.Errorf("%s gave %v", p, got)
+		}
+	}
+	if _, err := a.addJob("validate", "", []string{filepath.Join(root, "2026_errors.txt")}, Params{}); err == nil {
+		t.Error("a job without archives must be refused")
+	}
+	for _, kind := range []string{"merge", "covers", "nothing"} {
+		if _, err := a.addJob(kind, "", []string{akira}, Params{}); err == nil {
+			t.Errorf("%s cannot be asked for this way", kind)
+		}
+	}
+	if _, err := a.addJob("delete", "", []string{akira}, Params{Pages: "x"}); err == nil {
+		t.Error("a page list that makes no sense must be refused at once")
+	}
+}
+
 func TestParsePages(t *testing.T) {
 	for text, want := range map[string][]int{
 		"1, 4, 7-10, 15": {1, 4, 7, 8, 9, 10}, "last": {10}, "ultime 2": {9, 10}, "2 - 3;last 1": {2, 3, 10}, "99": {},

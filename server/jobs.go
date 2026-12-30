@@ -275,7 +275,12 @@ func (a *App) expand(paths []string, accepts func(string) bool) ([]string, error
 		}
 		out = append(out, found...)
 	}
-	return slices.DeleteFunc(out, func(p string) bool { return !accepts(p) }), nil
+	seen := map[string]bool{} // a file and its folder may both be chosen
+	return slices.DeleteFunc(out, func(p string) bool {
+		again := seen[p]
+		seen[p] = true
+		return again || !accepts(p)
+	}), nil
 }
 
 func (a *App) addJob(kind, lane string, paths []string, p Params) (int64, error) {

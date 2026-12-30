@@ -327,6 +327,41 @@ func TestJobNumbersAreNotReused(t *testing.T) {
 	}
 }
 
+// The server dies after changing a file and before noting that in the job.
+func TestInterruptedJobChangesAFileOnce(t *testing.T) {
+	for name, crash := range map[string]struct {
+		permanent, settled bool
+	}{"before settling": {false, false}, "after settling": {false, true}, "deleted for good": {true, true}} {
+		root := t.TempDir()
+		a := testApp(t, root)
+		p := filepath.Join(root, "S", "S - 0001.cbz")
+		writeCBZ(t, p, map[string]string{"1.gif": gifPage + "1", "2.gif": gifPage + "2", "3.gif": gifPage + "3"})
+		id, err := a.addJob("delete", "", []string{p}, Params{Pages: "1", Permanent: crash.permanent})
+		if err != nil {
+			t.Fatal(err)
+		}
+		a.db.Exec(`UPDATE jobs SET state = 'running' WHERE id = ?`, id)
+		task := &task{App: a, Params: Params{Pages: "1", Permanent: crash.permanent}, ctx: t.Context(), job: id, cores: newGate(1), progress: func(int, int) {}}
+		if _, err := deletePages(task, p); err != nil {
+			t.Fatal(err)
+		}
+		if !crash.settled { // undo the last step
+			a.db.Exec(`UPDATE trash SET done = 0`)
+			a.db.Exec(`UPDATE job_items SET state = ''`)
+		}
+		if err := a.recover(); err != nil {
+			t.Fatal(err)
+		}
+		startLanes(t, a)
+		if r := waitJob(t, a, id); r[0].state != "ok" {
+			t.Errorf("%s: %+v", name, r)
+		}
+		if got := names(t, p); len(got) != 2 {
+			t.Errorf("%s: %v", name, got)
+		}
+	}
+}
+
 func TestExpand(t *testing.T) {
 	a, root := testLibrary(t)
 	akira := filepath.Join(root, "Akira")

@@ -153,8 +153,21 @@ func (a *App) discard(batch int64, reason, path, etag string, permanent bool) er
 	return nil
 }
 
+// settle ends a change of a file. If a job made it, the file counts as done in
+// the same step: a job that starts again must not, say, delete page 1 twice.
 func (a *App) settle(id int64, permanent bool) {
-	_, err := a.db.Exec(`UPDATE trash SET done = 1 WHERE id = ?`, id)
+	tx, err := a.db.Begin()
+	if err == nil {
+		defer tx.Rollback()
+		_, err = tx.Exec(`UPDATE job_items SET state = 'ok', result = '{}' WHERE state = ''
+			AND (job, path) IN (SELECT batch, path FROM trash WHERE id = ? AND hash <> '')`, id)
+	}
+	if err == nil {
+		_, err = tx.Exec(`UPDATE trash SET done = 1 WHERE id = ?`, id)
+	}
+	if err == nil {
+		err = tx.Commit()
+	}
 	if err == nil && permanent {
 		_, err = a.purge(`id = ?`, id)
 	}

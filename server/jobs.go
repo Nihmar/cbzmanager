@@ -48,6 +48,9 @@ type Params struct {
 	Overwrite   bool   `json:"overwrite,omitempty"`
 	Pages       string `json:"pages,omitempty"`
 
+	Fields   map[string]string `json:"fields,omitempty"` // of ComicInfo.xml
+	FromName bool              `json:"fromName,omitempty"`
+
 	Merge *MergePlan `json:"merge,omitempty"`
 }
 
@@ -145,6 +148,7 @@ func init() { // the functions refer back to the map
 		"cbr":       {run: fromCBR, accepts: isCBR, files: 4},
 		"comicinfo": {run: stripInfo, accepts: isCBZ, files: 6},
 		"delete":    {run: deletePages, accepts: isCBZ, files: 4},
+		"metadata":  {run: writeInfo, accepts: isCBZ, files: 6},
 		"merge":     {run: mergeVolume, files: 4, after: afterMerge},
 	}
 }
@@ -450,7 +454,9 @@ func (a *App) runJob(ctx context.Context, j *Job) error {
 	for range min(op.files, max(1, len(todo))) {
 		wg.Go(func() {
 			for i := range next {
-				a.runItem(ctx, j, l, op, jobCores, i)
+				if ctx.Err() == nil { // one may be handed out while stopping
+					a.runItem(ctx, j, l, op, jobCores, i)
+				}
 			}
 		})
 	}

@@ -407,7 +407,7 @@ func deletePages(t *task, p string) (Result, error) {
 		number(keep, padFor(len(keep)))
 	}
 	if ci := s.comicInfo(); ci != nil {
-		keep = append(keep, *ci)
+		keep = append(keep, withPageCount(*ci, len(keep)))
 	}
 	res.After, err = t.rewrite("delete", s, keep)
 	return res, err

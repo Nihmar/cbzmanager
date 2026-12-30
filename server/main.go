@@ -117,7 +117,7 @@ func (a *App) every(ctx context.Context) {
 			scanned = time.Now()
 		}
 		if time.Since(tidied) >= time.Hour {
-			if err := errors.Join(a.pruneThumbs(), a.recover(), a.tidyTrash(), a.tidyJobs()); err != nil {
+			if err := errors.Join(a.pruneThumbs(), a.recover(), a.tidyTrash(), a.tidyJobs(), a.tidyEdits()); err != nil {
 				log.Print(err)
 			}
 			tidied = time.Now()

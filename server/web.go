@@ -591,6 +591,7 @@ func (a *App) upload(r *http.Request) (any, error) {
 func newHandler(app *App, a *Auth) http.Handler {
 	api := http.NewServeMux()
 	app.routes(api, a)
+	app.editRoutes(api)
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {

@@ -98,6 +98,7 @@ type App struct {
 	changes  atomic.Int64 // grows whenever files on disk changed
 	rev      atomic.Int64 // grows whenever a job moved
 
+	web     *internet
 	locks   sync.Map // path -> *sync.Mutex
 	running map[int64]*live
 	wake    map[string]chan struct{} // one per lane
@@ -117,7 +118,7 @@ func openApp(dataDir string, allow []string) (*App, error) {
 		return nil, err
 	}
 	a := &App{db: db, dataDir: dataDir, settings: defaultSettings(), cpu: newGate(1), mem: newGate(1),
-		running: map[int64]*live{}, wake: map[string]chan struct{}{"user": make(chan struct{}, 1), "night": make(chan struct{}, 1)}}
+		web: newInternet(), running: map[int64]*live{}, wake: map[string]chan struct{}{"user": make(chan struct{}, 1), "night": make(chan struct{}, 1)}}
 	if err := a.prepare(allow); err != nil {
 		db.Close()
 		return nil, err
@@ -135,7 +136,7 @@ func (a *App) prepare(allow []string) error {
 			return err
 		}
 	}
-	if _, err := a.db.Exec(schema + trashSchema + jobSchema); err != nil {
+	if _, err := a.db.Exec(schema + trashSchema + jobSchema + editSchema); err != nil {
 		return err
 	}
 	for _, d := range allow {

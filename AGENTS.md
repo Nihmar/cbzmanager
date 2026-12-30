@@ -30,7 +30,7 @@ behavioural reference until the server covers all of its functions.
 cd server/web && npm ci && npm run build   # UI into web/dist (embedded, not tracked)
 cd server && go vet ./... && go test -race ./...
 CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o cbzmanager .
-./cbzmanager -library DIR [-data DIR] [-listen :7777]
+./cbzmanager [-library DIR] [-allow DIR] [-data DIR] [-listen :7777]
 ```
 
 `CBZMANAGER_PASSWORD` sets the password; without it one is generated on the
@@ -40,8 +40,11 @@ first start and printed once. For UI work run `npm run dev` next to the server.
 |------|------|
 | `main.go` | Flags, startup, shutdown |
 | `names.go` | Volume/chapter/special/backup by file name (same rules as `uservicemerge.pas`) |
-| `library.go` | SQLite index and the read-only library scan |
-| `cover.go` | Series thumbnails, stored in the index |
+| `store.go` | Database, settings, allowed folders (`resolve`), limits on cores and memory (`gate`) |
+| `library.go` | Index of the libraries and the read-only scan |
+| `archive.go` | CBZ and CBR reading, ZIP building in memory, what is known about each file (`info`) |
+| `images.go` | Decoding, thumbnails, front of a flat jacket, volume-cover heuristic |
+| `files.go` | Writing new files and reading them back |
 | `auth.go` | Password and signed session cookies |
 | `web.go` | HTTP API and the embedded UI |
 | `web/src/` | Svelte UI; every string goes through `i18n.svelte.js` (English and Italian) |
@@ -54,8 +57,13 @@ Decisions:
 - **Unattended jobs only analyse and suggest**; changing a file always takes a
   user action.
 - **Home network or VPN only**, plain HTTP behind one password.
-- **No cgo.** WebP encoding will use `gen2brain/webp`: the system libwebp when
-  present (as fast as cgo), the embedded copy otherwise (about 5 times slower).
+- **No cgo.** WebP goes through `gen2brain/webp`: the system libwebp when
+  present (as fast as cgo), the embedded copy otherwise (3 to 5 times slower).
+- **Every path from the browser passes through `App.resolve`**: libraries, the
+  `-allow` folders (default: the home folder) and the upload folder, links
+  followed, hidden folders refused.
+- **Pages are always taken in name order**, also where the Lazarus app used the
+  order inside the archive.
 - A series that cannot be read, or a library that suddenly looks empty, keeps
   its index: an unmounted share must not look like deleted files.
 

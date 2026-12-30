@@ -7,6 +7,7 @@ import (
 	"image/png"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -31,6 +32,9 @@ func TestServer(t *testing.T) {
 		"p2.png": pngPage(t, 800, 1200, color.Black),
 		"p1.png": pngPage(t, 800, 1200, color.RGBA{255, 0, 0, 255}),
 	})
+	if err := os.Symlink(l.dataDir, filepath.Join(root, "link")); err != nil {
+		t.Fatal(err)
+	}
 	mustScan(t, l)
 	a, password, err := newAuth(l.db, "")
 	if err != nil || password == "" {
@@ -51,7 +55,7 @@ func TestServer(t *testing.T) {
 		return w
 	}
 
-	for _, u := range []string{"/api/library", "/api/cover?series=Akira", "/api/nothing"} {
+	for _, u := range []string{"/api/library", "/api/cover?path=" + root + "/Akira", "/api/nothing"} {
 		if w := do("GET", u, "", ""); w.Code != http.StatusUnauthorized {
 			t.Errorf("%s without a session: %d", u, w.Code)
 		}
@@ -75,20 +79,51 @@ func TestServer(t *testing.T) {
 		t.Errorf("cross-site request: %d", w.Code)
 	}
 
-	w := do("GET", "/api/cover?series=Akira", "", cookie)
+	w := do("GET", "/api/cover?path="+root+"/Akira", "", cookie)
 	m, _, err := image.Decode(w.Body)
 	if err != nil {
 		t.Fatalf("cover: %d %v", w.Code, err)
 	}
-	if r, g, _, _ := m.At(10, 10).RGBA(); m.Bounds().Dx() != coverWidth || r < 0xf000 || g > 0x1000 {
+	if r, g, _, _ := m.At(10, 10).RGBA(); m.Bounds().Dx() != thumbWidth || r < 0xf000 || g > 0x1000 {
 		t.Errorf("cover is not the first page: %v, r %x g %x", m.Bounds(), r, g)
 	}
-	if w := do("GET", "/api/cover?series=Akira", "", cookie, "If-None-Match", w.Header().Get("ETag")); w.Code != http.StatusNotModified {
-		t.Errorf("cover revalidation: %d", w.Code)
+	akira := root + "/Akira/Akira V001.cbz"
+	for u, want := range map[string]int{
+		"/api/cover?path=" + root + "/Pluto":              404, // its page is no real image
+		"/api/thumb?n=1&path=" + akira:                    200,
+		"/api/thumb?n=2&path=" + akira:                    404,
+		"/api/page?n=0&path=" + akira:                     200,
+		"/api/archive?path=" + akira:                      200,
+		"/api/download?path=" + akira:                     200,
+		"/api/folder?path=" + root + "/Akira":             200,
+		"/api/folder?path=" + root + "/Akira/../../..":    403,
+		"/api/folder?path=/etc":                           403,
+		"/api/folder?path=Akira":                          403,
+		"/api/folder?path=" + root + "/.Trash-1000":       403,
+		"/api/download?path=" + root + "/2026_errors.txt": 404,
+		"/api/page?n=0&path=" + root + "/link/index.db":   403, // a link out of the library
+		"/api/browse?path=":                               200,
+		"/api/browse?path=" + filepath.Dir(root):          403,
+	} {
+		if w := do("GET", strings.ReplaceAll(u, " ", "%20"), "", cookie); w.Code != want {
+			t.Errorf("%s: %d instead of %d: %s", u, w.Code, want, w.Body)
+		}
 	}
-	for _, s := range []string{"../..", "Pluto", "none"} { // Pluto's page is no real image
-		if w := do("GET", "/api/cover?series="+s, "", cookie); w.Code != http.StatusNotFound {
-			t.Errorf("cover of %s: %d", s, w.Code)
+	if w := do("GET", "/api/page?n=0&path="+strings.ReplaceAll(akira, " ", "%20"), "", cookie); w.Header().Get("Content-Type") != "image/png" {
+		t.Errorf("page type: %s", w.Header().Get("Content-Type"))
+	}
+
+	var zipped bytes.Buffer
+	zipped.WriteString("anything")
+	if w := do("POST", "/api/upload?name=New%20V001.cbz", zipped.String(), cookie); w.Code != 200 {
+		t.Errorf("upload: %d %s", w.Code, w.Body)
+	}
+	if w := do("POST", "/api/upload?name=New%20V001.cbz", zipped.String(), cookie); w.Code != http.StatusConflict {
+		t.Errorf("upload over an existing file: %d", w.Code)
+	}
+	for _, name := range []string{"..%2Fx.cbz", "x.txt", ".cbz", ".x.cbz"} {
+		if w := do("POST", "/api/upload?name="+name, "x", cookie); w.Code != http.StatusBadRequest {
+			t.Errorf("upload of %s: %d", name, w.Code)
 		}
 	}
 
@@ -102,7 +137,12 @@ func TestServer(t *testing.T) {
 
 func TestDataFolderInsideLibraryIsRefused(t *testing.T) {
 	root := t.TempDir()
-	if _, err := openLibrary(root, filepath.Join(root, "data")); err == nil {
+	a, err := openApp(filepath.Join(root, "data"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.db.Close()
+	if a.addLibrary(root) == nil {
 		t.Error("the index must never be written into the library")
 	}
 }

@@ -27,6 +27,7 @@ type Auth struct {
 	salt, hash []byte
 	failDelay  time.Duration
 	attempts   sync.Mutex
+	mu         sync.RWMutex // guards hash
 }
 
 func derive(password string, salt []byte) ([]byte, error) {
@@ -51,11 +52,27 @@ func newAuth(db *sql.DB, password string) (a *Auth, generated string, err error)
 		generated = strings.ToLower(rand.Text()[:16])
 		password = generated
 	}
-	if a.hash, err = derive(password, a.salt); err != nil {
-		return nil, "", err
+	return a, generated, a.set(db, password)
+}
+
+func (a *Auth) set(db *sql.DB, password string) error {
+	h, err := derive(password, a.salt)
+	if err != nil {
+		return err
 	}
-	_, err = db.Exec(`INSERT OR REPLACE INTO meta VALUES ('password', ?)`, a.hash)
-	return a, generated, err
+	if _, err = db.Exec(`INSERT OR REPLACE INTO meta VALUES ('password', ?)`, h); err != nil {
+		return err
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.hash = h
+	return nil
+}
+
+func (a *Auth) key() []byte {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	return a.hash
 }
 
 func (a *Auth) check(password string) bool {
@@ -64,7 +81,7 @@ func (a *Auth) check(password string) bool {
 	a.attempts.Lock()
 	defer a.attempts.Unlock()
 	h, err := derive(password, a.salt)
-	if err == nil && subtle.ConstantTimeCompare(h, a.hash) == 1 {
+	if err == nil && subtle.ConstantTimeCompare(h, a.key()) == 1 {
 		return true
 	}
 	time.Sleep(a.failDelay)
@@ -72,7 +89,7 @@ func (a *Auth) check(password string) bool {
 }
 
 func (a *Auth) sign(expires string) string {
-	m := hmac.New(sha256.New, a.hash)
+	m := hmac.New(sha256.New, a.key())
 	m.Write([]byte("session " + expires))
 	return expires + "." + hex.EncodeToString(m.Sum(nil))
 }

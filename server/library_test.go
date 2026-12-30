@@ -58,7 +58,7 @@ func writeCBZ(t *testing.T, p string, entries map[string]string) {
 
 const gif = "GIF89a\x01\x00\x01\x00\x00\x00\x00;"
 
-func testLibrary(t *testing.T) (*Library, string) {
+func testLibrary(t *testing.T) (*App, string) {
 	t.Helper()
 	root := t.TempDir()
 	page := map[string]string{"notes.txt": "x", "page_002.gif": gif + "2", "page_001.gif": gif + "1"}
@@ -68,15 +68,23 @@ func testLibrary(t *testing.T) (*Library, string) {
 	writeCBZ(t, filepath.Join(root, "Pluto", "Pluto - 0001.cbz"), page)
 	writeCBZ(t, filepath.Join(root, ".Trash-1000", "x", "Gone V001.cbz"), page)
 	os.WriteFile(filepath.Join(root, "2026_errors.txt"), nil, 0o644)
-	l, err := openLibrary(root, t.TempDir())
+	return testApp(t, root), root
+}
+
+func testApp(t *testing.T, root string) *App {
+	t.Helper()
+	a, err := openApp(t.TempDir(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { l.db.Close() })
-	return l, root
+	t.Cleanup(func() { a.db.Close() })
+	if err := a.addLibrary(root); err != nil {
+		t.Fatal(err)
+	}
+	return a
 }
 
-func mustScan(t *testing.T, l *Library) *ScanResult {
+func mustScan(t *testing.T, l *App) *ScanResult {
 	t.Helper()
 	r, err := l.Scan()
 	if err != nil {
@@ -112,7 +120,7 @@ func TestScan(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(s) != 2 || s[0].Name != "Akira" || s[0].Volumes != 1 || s[0].Chapters != 1 || s[0].Others != 1 {
+	if len(s) != 2 || s[0].Path != filepath.Join(root, "Akira") || s[0].Volumes != 1 || s[0].Chapters != 1 || s[0].Others != 1 {
 		t.Fatalf("series: %+v", s)
 	}
 	if r := mustScan(t, l); r.Added+r.Changed+r.Removed != 0 {

@@ -13,6 +13,7 @@ test('every string used exists', () => {
   const src = new URL('../src/', import.meta.url)
   for (const f of readdirSync(src).filter((f) => f.endsWith('.svelte'))) {
     for (const [, key] of readFileSync(new URL(f, src), 'utf8').matchAll(/\bt\('(\w+)'\)/g)) assert.ok(words[key], `${f}: ${key}`)
+    for (const [, key] of readFileSync(new URL(f, src), 'utf8').matchAll(/\blabel: '(\w+)'/g)) assert.ok(words[key], `${f}: ${key}`)
   }
 })
 test('languages', () => {

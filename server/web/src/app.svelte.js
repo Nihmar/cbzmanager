@@ -1,4 +1,9 @@
+import { MediaQuery } from 'svelte/reactivity'
 import { errorText, t } from './i18n.svelte.js'
+
+// A phone, upright or on its side: App marks the page with a class, so that
+// styles and markup always agree.
+export const phone = new MediaQuery('(max-width: 720px), ((max-height: 500px) and (pointer: coarse))')
 
 export const app = $state({ login: false, offline: false, toast: null, question: null, route: parse() })
 

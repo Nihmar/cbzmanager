@@ -221,6 +221,8 @@ func TestJobAndTrashEndpoints(t *testing.T) {
 	c.do("POST", "job", with("id", "x", "do", "pause"), "", 400)
 	c.do("POST", "job", with("id", id, "do", "pause"), "", 404)
 	c.do("POST", "job", with("id", id, "do", "dance"), "", 400)
+	c.do("POST", "job", with("id", "all", "do", "dance"), "", 400)
+	c.do("POST", "job", with("id", "all", "do", "cancel"), "", 204)
 	c.do("POST", "jobs", nil, `{"kind":"cbr","paths":[`+strconv.Quote(dir)+`]}`, 400)
 
 	// The failed file only, once it is repaired.

@@ -225,11 +225,15 @@ func (a *App) routes(api *http.ServeMux, auth *Auth) {
 	}))
 	api.HandleFunc("GET /api/job", reply(a.jobDetails))
 	api.HandleFunc("POST /api/job", reply(func(r *http.Request) (any, error) {
-		id, err := strconv.ParseInt(r.URL.Query().Get("id"), 10, 64)
+		q := r.URL.Query()
+		if q.Get("id") == "all" {
+			return nil, a.controlAll(q.Get("do"))
+		}
+		id, err := strconv.ParseInt(q.Get("id"), 10, 64)
 		if err != nil {
 			return nil, userError("badrequest")
 		}
-		return nil, a.control(id, r.URL.Query().Get("do"))
+		return nil, a.control(id, q.Get("do"))
 	}))
 
 	api.HandleFunc("GET /api/merge", reply(a.mergePreview))

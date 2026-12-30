@@ -5,8 +5,8 @@
 # cbzmanager server
 
 Manages a library of CBZ and CBR comics from the browser, on port 7777: one
-executable, or a container. It replaces the desktop app in the root of this
-repository.
+executable, or a container. It replaces the [desktop app](../src/README.md) in
+this repository.
 
 - **Library**: one folder with a subfolder per series; single folders can be
   opened too. Thumbnails, reader, search.
@@ -21,13 +21,22 @@ repository.
 
 ### Executable
 
-Needs Go 1.27 and Node 24 to build, nothing to run. With libwebp installed
-WebP conversion is 3 to 5 times faster.
+Download the package for your system from the
+[releases](https://github.com/Nihmar/cbzmanager/releases) named "cbzmanager
+server". It needs nothing else to run; with libwebp installed WebP conversion is
+3 to 5 times faster.
+
+```bash
+tar xzf cbzmanager-server-*-linux-x86_64.tar.gz
+cd cbzmanager-server-*/
+./cbzmanager -library ~/Comics
+```
+
+To build it instead, with Go 1.27 and Node 24:
 
 ```bash
 cd server/web && npm ci && npm run build
 cd .. && CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o cbzmanager .
-./cbzmanager -library ~/Comics
 ```
 
 Open <http://localhost:7777>. The password is printed once, on the first start;

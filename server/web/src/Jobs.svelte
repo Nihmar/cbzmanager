@@ -9,6 +9,10 @@
   async function cancel(j) {
     if (await ask({ title: 'cancelJob', text: t('cancelJobHint'), ok: 'cancelJob', danger: true })) act(j, 'cancel')
   }
+  const all = (what) => attempt(() => api('POST', 'job', { id: 'all', do: what }))
+  async function cancelAll() {
+    if (await ask({ title: 'cancelAll', text: t('cancelJobHint'), ok: 'cancelAll', danger: true })) all('cancel')
+  }
   const done = (j) => j.counts.ok + j.counts.skipped + j.counts.errors
 
   // Speed is measured from when this page first saw the job, so that pauses do not count.
@@ -22,7 +26,9 @@
   }
 </script>
 
-<Header title={t('jobs')} />
+<Header title={t('jobs')}>
+  {#if live.active.some((j) => j.state !== 'finishing')}<button onclick={cancelAll}><Icon name="x" /> {t('cancelAll')}</button>{/if}
+</Header>
 
 <div class="body col">
   {#each live.active as j (j.id)}
@@ -46,7 +52,7 @@
   {:else}<p class="muted">{t('noJobs')}</p>{/each}
 
   {#if live.recent.length}
-    <h2>{t('finished')}</h2>
+    <div class="row"><h2 class="grow">{t('finished')}</h2><button onclick={() => all('forget')}><Icon name="x" /> {t('clearFinished')}</button></div>
     <div class="card list">
       {#each live.recent as j (j.id)}
         <a class="row" href={link('job', { id: j.id })}>

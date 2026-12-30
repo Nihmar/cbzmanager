@@ -646,6 +646,12 @@ func (a *App) control(id int64, action string) error {
 		}
 		q = `UPDATE jobs SET state = 'queued', finished = 0 WHERE id = ? AND state IN ('done', 'cancelled')`
 	case "forget":
+		a.mu.Lock()
+		busy := a.running[id] != nil
+		a.mu.Unlock()
+		if busy { // cancelled, but a merge may still be taking its volumes back
+			return fs.ErrNotExist
+		}
 		// A merge whose chapters are in the trash is only hidden: undoing it
 		// takes the list of its volumes.
 		q = `UPDATE jobs SET state = 'forgotten' WHERE id = ? AND state IN ('done', 'cancelled')`
@@ -679,6 +685,22 @@ func (a *App) control(id int64, action string) error {
 	}
 	a.poke()
 	return nil
+}
+
+// controlAll cancels every job that is not over, or forgets every one that is.
+func (a *App) controlAll(action string) error {
+	states, ok := map[string]string{"cancel": `'queued', 'running', 'paused'`, "forget": `'done', 'cancelled'`}[action]
+	if !ok {
+		return userError("badrequest")
+	}
+	// The running ones last: stopping them first would start those waiting.
+	jobs, err := a.jobs(`state IN (` + states + `) ORDER BY state = 'running', id DESC`)
+	for _, j := range jobs {
+		if e := a.control(j.ID, action); !errors.Is(e, fs.ErrNotExist) { // it may have changed meanwhile
+			err = errors.Join(err, e)
+		}
+	}
+	return err
 }
 
 const keepJobs = 200

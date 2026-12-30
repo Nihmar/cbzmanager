@@ -3,13 +3,13 @@
   import { t } from './i18n.svelte.js'
   import Picture from './Picture.svelte'
 
-  let { src, label, title = label, note = '', badge = '', bad = false, selected, ratio, fit, filter, onselect, ontoggle, onopen, onmenu, ...rest } = $props()
+  let { src, label, title = label, note = '', badge = '', bad = false, selected, selecting = false, ratio, fit, filter, onselect, ontoggle, onopen, onmenu, ...rest } = $props()
 </script>
 
 <li {...rest}>
   <button
     type="button" class="tile plain" aria-pressed={selected} {title}
-    onclick={(e) => (e.pointerType === 'touch' ? onopen(e) : onselect(e))}
+    onclick={(e) => (e.pointerType === 'touch' && !selecting ? onopen(e) : onselect(e))}
     ondblclick={onopen} oncontextmenu={onmenu}
     onkeydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); onopen(e) } }}
   >

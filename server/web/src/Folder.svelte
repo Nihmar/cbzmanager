@@ -94,7 +94,7 @@
   ]
   function openMenu(e, f) {
     e.preventDefault()
-    if (!sel.has(f.path)) sel.click(f.path, order, {})
+    if (!sel.has(f.path)) sel.set([f.path])
     menu = { x: e.clientX, y: e.clientY, items: actions(f) }
   }
 
@@ -160,7 +160,7 @@
             label={label(f)} title={f.name}
             note={isCbr(f) ? t('readonlyCbr') : `${num(f.pages)} ${t('pagesShort')}`}
             badge={f.problems.length ? t('damaged') : isCbr(f) ? 'CBR' : ''} bad={f.problems.length > 0}
-            selected={sel.has(f.path)}
+            selected={sel.has(f.path)} selecting={sel.size > 0}
             onselect={(e) => sel.click(f.path, order, e)} ontoggle={() => sel.toggle(f.path)}
             onopen={() => open(f)} onmenu={(e) => openMenu(e, f)}
           />

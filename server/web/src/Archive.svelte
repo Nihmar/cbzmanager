@@ -163,7 +163,7 @@
   function openMenu(e, p) {
     e.preventDefault()
     if (data.readonly) return
-    if (!sel.has(p.id)) sel.click(p.id, order, {})
+    if (!sel.has(p.id)) sel.set([p.id])
     menu = { x: e.clientX, y: e.clientY, items: actions }
   }
   function keydown(e) {
@@ -182,7 +182,7 @@
   }
   function drag(e, p) {
     if (data.readonly) return e.preventDefault()
-    if (!sel.has(p.id)) sel.click(p.id, order, {})
+    if (!sel.has(p.id)) sel.set([p.id])
     e.dataTransfer.effectAllowed = 'move'
     e.dataTransfer.setData('text/plain', p.name)
   }
@@ -220,6 +220,7 @@
     {:else}
       <div class="bar row wrap">
         <strong>{sel.size ? count(sel.size, 'pageOne', 'pageMany') : t('noneSelected')}</strong>
+        {#if sel.size}<button class="icon plain" onclick={() => sel.clear()} aria-label={t('clearSelection')} title={t('clearSelection')}><Icon name="x" /></button>{/if}
         <button disabled={!sel.size} onclick={remove}><Icon name="trash" /> {t('removePages')}</button>
         <button disabled={!sel.size} onclick={() => (editing = chosen)}><Icon name="edit" /> {t(sel.size > 1 ? 'editMany' : 'edit')}</button>
         <button onclick={() => input.click()}><Icon name="plus" /> {t('addFront')}</button>
@@ -235,7 +236,7 @@
         <Tile src={pageUrl(p, true)} ratio="2 / 3" fit="contain" label={num(i + 1)} title={shownNames[i]}
           note={p.picture ? t('changed') : displaced.has(p.id) ? t('movedPage') : ext(p.name).slice(1)}
           badge={f.problems.some((x) => x.page === p.n + 1) && !p.picture ? t('damaged') : ''} bad
-          selected={sel.has(p.id)} data-over={over === i || undefined}
+          selected={sel.has(p.id)} selecting={sel.size > 0} data-over={over === i || undefined}
           draggable={!data.readonly} ondragstart={(e) => drag(e, p)} ondragend={() => (over = -1)}
           ondragover={(e) => { e.preventDefault(); over = i + (after(e) ? 1 : 0) }} ondrop={(e) => { e.stopPropagation(); drop(e, i) }}
           onselect={(e) => sel.click(p.id, order, e)} ontoggle={() => sel.toggle(p.id)}

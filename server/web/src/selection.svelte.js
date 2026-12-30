@@ -1,4 +1,4 @@
-// Explorer-style selection over a list of ids.
+// Selection over a list of ids.
 export class Selection {
   ids = $state.raw(new Set())
   anchor = null
@@ -6,20 +6,18 @@ export class Selection {
   has(id) { return this.ids.has(id) }
   get size() { return this.ids.size }
   clear() { this.ids = new Set(); this.anchor = null }
-  set(list) { this.ids = new Set(list) }
+  set(list) { this.ids = new Set(list); this.anchor = list[0] }
   toggle(id) {
     const s = new Set(this.ids)
     if (!s.delete(id)) s.add(id)
     this.ids = s
     this.anchor = id
   }
+  // A click never drops the rest of the selection.
   click(id, order, e) {
-    const ctrl = e.ctrlKey || e.metaKey
-    if (e.shiftKey && order.includes(this.anchor)) {
-      const [a, b] = [order.indexOf(this.anchor), order.indexOf(id)].sort((x, y) => x - y)
-      this.ids = new Set([...(ctrl ? this.ids : []), ...order.slice(a, b + 1)])
-    } else if (ctrl) this.toggle(id)
-    else { this.ids = new Set([id]); this.anchor = id }
+    if (!e.shiftKey || !order.includes(this.anchor)) return this.toggle(id)
+    const [a, b] = [order.indexOf(this.anchor), order.indexOf(id)].sort((x, y) => x - y)
+    this.ids = new Set([...this.ids, ...order.slice(a, b + 1)])
   }
   // Drop what no longer exists.
   keep(order) {

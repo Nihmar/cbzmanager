@@ -18,7 +18,7 @@ export const words = {
   scanFailed: ['Last scan failed', 'Ultima scansione non riuscita'], unreadable: ['Could not be read, previous data kept', 'Non leggibili, dati precedenti conservati'],
   volumeGroup: ['Volumes', 'Volumi'], chapterGroup: ['Chapters', 'Capitoli'], otherGroup: ['Other files', 'Altri file'], subfolders: ['Subfolders', 'Sottocartelle'],
   selectedOne: ['selected', 'selezionato'], selected: ['selected', 'selezionati'], pageOne: ['page selected', 'pagina selezionata'], pageMany: ['pages selected', 'pagine selezionate'], clearSelection: ['Clear selection', 'Deseleziona'], selectAll: ['Select all', 'Seleziona tutto'], select: ['Select', 'Seleziona'],
-  selectHint: ['Double click opens, Shift and Ctrl extend the selection', 'Doppio clic apre, Shift e Ctrl estendono la selezione'],
+  selectHint: ['Click selects, Shift selects a range, double click opens', 'Clic seleziona, Shift seleziona un intervallo, doppio clic apre'],
   emptyFolder: ['No CBZ or CBR files here.', 'Qui non ci sono file CBZ o CBR.'], readonlyCbr: ['read only', 'sola lettura'],
   read: ['Read', 'Leggi'], download: ['Download', 'Scarica'], copyPath: ['Copy path', 'Copia percorso'], copied: ['Path copied', 'Percorso copiato'], more: ['More', 'Altro'],
   recent: ['Opened lately', 'Aperte di recente'], browseServer: ['Browse the server', 'Sfoglia il server'], path: ['Path', 'Percorso'], up: ['Parent folder', 'Livello superiore'],

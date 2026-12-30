@@ -3,12 +3,14 @@ package main
 import (
 	"errors"
 	"fmt"
+	"image/color"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestDivide(t *testing.T) {
@@ -331,4 +333,166 @@ func TestComicInfo(t *testing.T) {
 
 func enqueueMerge(a *App, dir string, plan *MergePlan, cores int) (int64, error) {
 	return a.enqueue("merge", "user", plan.Series, plan.targets(dir), Params{Cores: cores, Merge: plan})
+}
+
+// Three volumes of three chapters, each beginning with a coloured cover.
+func coverFixture(t *testing.T) (*App, string) {
+	t.Helper()
+	root := t.TempDir()
+	a, dir := testApp(t, root), filepath.Join(root, "S")
+	cover, page := pngPage(t, 100, 150, color.RGBA{200, 40, 30, 255}), pngPage(t, 100, 150, color.White)
+	for n := range 9 {
+		first := page
+		if n%3 == 0 {
+			first = cover
+		}
+		writeCBZ(t, filepath.Join(dir, fmt.Sprintf("S - %04d.cbz", n+1)), map[string]string{"1.png": first, "2.png": page})
+	}
+	mustScan(t, a)
+	return a, dir
+}
+
+func TestCoversSuggestVolumes(t *testing.T) {
+	a, dir := coverFixture(t)
+	c := newClient(t, a)
+	if v := c.do("GET", "merge/covers", with("path", dir, "series", "S"), "", 200); fmt.Sprint(v["sizes"]) != "[3 3 3]" || fmt.Sprint(v["covers"]) != "[true false false true false false true false false]" {
+		t.Errorf("%v", v)
+	}
+	a.update(func(s *Settings) { s.NightFrom, s.NightTo, s.NightCheck = 0, 0, false })
+	if err := a.nightly(time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	startLanes(t, a, "night")
+	j, _ := a.jobs(`kind = 'covers'`)
+	if len(j) != 1 {
+		t.Fatalf("%+v", j)
+	}
+	if r := waitJob(t, a, j[0].ID); r[0].state != "ok" || r[0].Changed != 3 {
+		t.Errorf("%+v", r)
+	}
+	v := c.do("GET", "health", nil, "", 200)["issues"].(map[string]any)["merge"].(map[string]any)["rows"].([]any)[0].(map[string]any)
+	if v["volumes"] != 3.0 || v["count"] != 9.0 || v["name"] != "S" {
+		t.Errorf("%v", v)
+	}
+	// One more chapter and the suggestion is out of date.
+	writeCBZ(t, filepath.Join(dir, "S - 0010.cbz"), map[string]string{"1.gif": gifPage})
+	mustScan(t, a)
+	if v := c.do("GET", "health", nil, "", 200)["issues"].(map[string]any)["merge"].(map[string]any)["rows"].([]any)[0].(map[string]any); v["volumes"] != nil {
+		t.Errorf("%v", v)
+	}
+}
+
+func TestMainSeries(t *testing.T) {
+	names := []string{"B - 0001.cbz", "A - 0001.cbz", "Main - 0001.cbz"}
+	if s := mainSeries(names, "/l/Main"); s != "Main" {
+		t.Error(s)
+	}
+	if s := mainSeries(names, "/l/Other"); s != "A" {
+		t.Error(s)
+	}
+	if s := mainSeries(nil, "/l/Other"); s != "Other" {
+		t.Error(s)
+	}
+}
+
+func TestMergeFailures(t *testing.T) {
+	for want, spoil := range map[string]func(p string){
+		"noimages":  func(p string) { writeCBZ(t, p, map[string]string{"x.txt": "x"}) },
+		"truncated": func(p string) { os.WriteFile(p, []byte("PK"), 0o644) },
+		"notfound":  func(p string) { os.Remove(p) },
+	} {
+		a, dir, plan := mergeFixture(t)
+		p := filepath.Join(dir, "S - 0004.cbz")
+		spoil(p)
+		if st, err := os.Stat(p); err == nil {
+			plan.Volumes[1].Etags[1] = etagOf(st)
+		}
+		startLanes(t, a)
+		id, err := enqueueMerge(a, dir, plan, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		items := waitJob(t, a, id)
+		if items[1].state != "error" || items[1].Note != "S - 0004.cbz: "+want && items[1].Note != want || items[0].Note != "undone" {
+			t.Errorf("%s: %+v", want, items)
+		}
+		if n, high := volumesOf(func() []string { l, _ := archiveNames(dir); return l }(), "S"); n != 0 {
+			t.Errorf("%s: %d volumes were left, up to %d", want, n, high)
+		}
+		if g, _ := a.trashGroups(); len(g) != 0 {
+			t.Errorf("%s: %+v", want, g)
+		}
+	}
+}
+
+func TestInfoFromName(t *testing.T) {
+	for name, want := range map[string]string{
+		"A B V012.cbz":        "map[Number:12 PageCount:3 Series:A B Volume:12]",
+		"A-B - 0010.cbz":      "map[Number:10 PageCount:3 Series:A-B]",
+		"A - 0010_5.cbz":      "map[Number:10.5 PageCount:3 Series:A]",
+		"A - 0010_5_2.cbz":    "map[Number:10.5.2 PageCount:3 Series:A]",
+		"A - SP01.cbz":        "map[Number:SP01 PageCount:3 Series:A]",
+		"Anything at all.cbz": "map[PageCount:3]",
+	} {
+		if got := fmt.Sprint(infoFromName(name, 3)); got != want {
+			t.Errorf("%s: %s", name, got)
+		}
+	}
+}
+
+func TestVolumeInfo(t *testing.T) {
+	for want, v := range map[string]*ComicInfo{"4-9": volumeInfo("S", 2, 4, 9, 80), "2": volumeInfo("S", 2, 0, 0, 80)} { // only specials
+		if f := v.Fields; f["Number"] != want || f["Volume"] != "2" || f["Title"] != "S Vol.2" || f["PageCount"] != "80" {
+			t.Errorf("%s: %v", want, f)
+		}
+	}
+}
+
+func TestComicInfoEncodings(t *testing.T) {
+	for name, src := range map[string]string{
+		"utf-8":           "<?xml version=\"1.0\" encoding=\"UTF-8\"?><ComicInfo><Title>Perché</Title></ComicInfo>",
+		"none":            "<ComicInfo><Title>Perché</Title></ComicInfo>",
+		"latin-1":         "<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?><ComicInfo><Title>Perch\xe9</Title></ComicInfo>",
+		"windows":         "<?xml version=\"1.0\" encoding=\"windows-1252\"?><ComicInfo><Title>Perch\xe9</Title></ComicInfo>",
+		"claims utf-16":   "<?xml version=\"1.0\" encoding=\"utf-16\"?><ComicInfo><Title>Perché</Title></ComicInfo>",
+		"byte order mark": "\ufeff<ComicInfo><Title>\n Perché </Title></ComicInfo>",
+	} {
+		if c, err := parseComicInfo([]byte(src)); err != nil || c.Fields["Title"] != "Perché" {
+			t.Errorf("%s: %v %v", name, c, err)
+		}
+	}
+	for _, src := range []string{"", "<ComicInfo>", "<ComicInfo><Title></ComicInfo>"} {
+		if _, err := parseComicInfo([]byte(src)); !errors.Is(err, userError("badxml")) {
+			t.Errorf("%q: %v", src, err)
+		}
+	}
+}
+
+func TestWriteInfoOptions(t *testing.T) {
+	root := t.TempDir()
+	a := testApp(t, root)
+	startLanes(t, a)
+	p := filepath.Join(root, "S", "S - 0007.cbz")
+	run := func(info string, o Params) (string, item) {
+		t.Helper()
+		writeCBZ(t, p, map[string]string{"1.gif": gifPage, "ComicInfo.xml": info})
+		r := runNow(t, a, "metadata", o, p)[0]
+		ar, _ := openArchive(p)
+		defer ar.Close()
+		b, _ := ar.comicInfo().bytes()
+		return string(b), r
+	}
+	title := map[string]string{"Title": "T"}
+	if got, r := run("<oops", Params{Fields: title}); r.Note != "badxml" || got != "<oops" {
+		t.Errorf("what cannot be read must stay: %+v", r)
+	}
+	if got, r := run("<oops", Params{Fields: title, Force: true}); r.state != "ok" || !strings.Contains(got, "<Title>T<") {
+		t.Errorf("unless a new one is wanted: %+v %s", r, got)
+	}
+	if got, _ := run("<ComicInfo><Number>1</Number></ComicInfo>", Params{Fields: title, FromName: true}); !strings.Contains(got, "<Number>7<") || !strings.Contains(got, "<Title>T<") {
+		t.Errorf("from the name: %s", got)
+	}
+	if _, r := run("<ComicInfo/>", Params{Fields: map[string]string{"Nonsense": "x"}}); r.Note != "badrequest" {
+		t.Errorf("%+v", r)
+	}
 }

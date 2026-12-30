@@ -2,7 +2,9 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -256,5 +258,118 @@ func TestMessages(t *testing.T) {
 		if got := message(code); got != want {
 			t.Errorf("%q: %q", code, got)
 		}
+	}
+}
+
+func TestCommandLineOptions(t *testing.T) {
+	data := t.TempDir()
+	dir := filepath.Join(t.TempDir(), "S")
+	run := func(code int, want, args string) {
+		t.Helper()
+		got, out := command(data, strings.Fields(strings.ReplaceAll(args, "DIR", dir))...)
+		if got != code || !strings.Contains(out, want) {
+			t.Errorf("%s: %d\n%s", args, got, out)
+		}
+	}
+	trash := func() (files int) {
+		t.Helper()
+		a, err := openApp(data, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer a.close()
+		a.db.QueryRow(`SELECT COUNT(*) FROM trash`).Scan(&files)
+		return files
+	}
+	os.Mkdir(dir, 0o755)
+	run(0, "No .cbz files found", "validate DIR")
+	run(0, "No .cbz files found", "convert-webp DIR")
+	run(0, "No chapter files found", "merge DIR")
+
+	cbr := filepath.Join(dir, "S - 0001.cbr")
+	writeRAR(t, cbr, [][2]string{{"1.png", photo(1)}, {"2.png", photo(2)}})
+	run(0, "S - 0001.cbr: 2 page(s) -> .cbz\nSummary: Converted: 1  Skipped: 0", "cbr-to-cbz DIR")
+	run(0, "S - 0001.cbr: a file with this name already exists", "cbr-to-cbz DIR")
+	if got := listing(t, dir); !slices.Equal(got, []string{"S - 0001.cbr", "S - 0001.cbz"}) {
+		t.Errorf("%v", got)
+	}
+	os.Remove(filepath.Join(dir, "S - 0001.cbz"))
+	run(0, "Converted: 1", "cbr-to-cbz DIR --delete")
+	if got := listing(t, dir); !slices.Equal(got, []string{"S - 0001.cbz"}) || trash() != 0 {
+		t.Errorf("--delete: %v, %d in the trash", got, trash())
+	}
+
+	series(t, dir, 5)
+	run(0, "Converted: 5", "convert-webp --delete DIR")
+	if trash() != 0 {
+		t.Error("--delete must not fill the trash")
+	}
+	os.WriteFile(filepath.Join(dir, "S - 0002.cbz"), []byte("broken"), 0o644)
+	run(1, "S: S V001.cbz: S - 0002.cbz: not a complete ZIP or RAR file; nothing was merged", "merge DIR --chapters-per-volume 2")
+	run(1, "Valid: 4  Invalid: 1  Total: 5", "validate DIR")
+	if got := listing(t, dir); len(got) != 5 {
+		t.Errorf("a failed merge changed something: %v", got)
+	}
+	series(t, dir, 5)
+	writeCBZ(t, filepath.Join(dir, "Other - 0001.cbz"), map[string]string{"1.png": photo(1)})
+	run(0, "Other: Not enough chapters", "merge DIR --chapters-per-volume 2")
+	run(0, "Other: 1 volume(s) created\nS: 1 volume(s) created", "merge DIR --force --delete")
+	if got := listing(t, dir); !slices.Equal(got, []string{"Other V001.cbz", "S V001.cbz", "S V002.cbz", "S V003.cbz"}) || trash() != 4 {
+		t.Errorf("%v, %d in the trash", got, trash())
+	}
+}
+
+// Ctrl+C finishes the file in progress and leaves the others alone.
+func TestCommandLineInterrupted(t *testing.T) {
+	a, files := queueFixture(t, 3)
+	started, release := slowOperation(t)
+	ctx, cancel := context.WithCancel(t.Context())
+	c := &console{a, true, ctx, io.Discard, io.Discard}
+	ended := make(chan error, 1)
+	seen := 0
+	go func() {
+		_, err := c.job("slow", "x", files, Params{}, func(string, item) { seen++ })
+		ended <- err
+	}()
+	<-started
+	release <- struct{}{}
+	<-started
+	cancel()
+	if err := <-ended; err == nil || err.Error() != "interrupted" {
+		t.Errorf("%v", err)
+	}
+	if j, _ := a.jobs(`1`); seen != 1 || j[0].State != "cancelled" || j[0].Counts.OK != 1 {
+		t.Errorf("%d shown, %+v", seen, j[0])
+	}
+}
+
+// The server that was doing the work goes away: the command goes on by itself.
+func TestCommandLineOutlivesTheServer(t *testing.T) {
+	data := t.TempDir()
+	dir := filepath.Join(t.TempDir(), "S")
+	series(t, dir, 2)
+	a, err := openApp(data, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if own, err := a.claim(); !own || err != nil {
+		t.Fatal(own, err)
+	}
+	done := make(chan string, 1)
+	go func() { _, out := command(data, "validate", dir); done <- out }()
+	for { // until the job is queued
+		if j, _ := a.jobs(`1`); len(j) == 1 {
+			break
+		}
+		time.Sleep(time.Millisecond)
+	}
+	a.close()
+	select {
+	case out := <-done:
+		if !strings.Contains(out, "Valid: 2  Invalid: 0") {
+			t.Error(out)
+		}
+	case <-time.After(20 * time.Second):
+		t.Fatal("it waits for ever")
 	}
 }

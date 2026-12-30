@@ -779,7 +779,7 @@ func (a *App) status() (any, error) {
 	err = a.db.QueryRow(`SELECT COUNT(*) FROM info WHERE problems <> '[]' AND path IN (SELECT path FROM files)`).Scan(&bad)
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	return map[string]any{"changes": a.changes.Load(), "scanning": a.scanning, "bad": bad, "active": active, "recent": recent}, err
+	return map[string]any{"version": version, "changes": a.changes.Load(), "scanning": a.scanning, "bad": bad, "active": active, "recent": recent}, err
 }
 
 // events streams the status whenever it changed, at most twice a second, for as

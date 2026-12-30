@@ -1,5 +1,5 @@
 <script>
-  import { api, app, attempt } from './app.svelte.js'
+  import { api, app, attempt, live } from './app.svelte.js'
   import Header from './Header.svelte'
   import Icon from './Icon.svelte'
   import { i18n, num, size, t } from './i18n.svelte.js'
@@ -31,7 +31,7 @@
   }
 </script>
 
-<Header title={t('settings')} sub={t('settingsHint')}>
+<Header title={t('settings')} sub={t('settingsHint') + (live.version && ` · ${t('version')} ${live.version}`)}>
   <button class="primary" onclick={save} disabled={!data}><Icon name="check" /> {t('save')}</button>
 </Header>
 

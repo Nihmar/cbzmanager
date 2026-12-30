@@ -143,6 +143,8 @@ export const words = {
   twoPages: ['Two pages', 'Due pagine'], theEnd: ['There is nothing after this.', 'Non c’è altro dopo questo.'],
   readingApps: ['Reading apps', 'App di lettura'], readingAppsHint: ['An app that knows OPDS catalogues can show the library, search it, and read or download its files. It needs this address:', 'Un’app che conosce i cataloghi OPDS può mostrare la libreria, cercarci dentro, leggere e scaricare i file. Le serve questo indirizzo:'],
   catalogueAddress: ['Catalogue address', 'Indirizzo del catalogo'], catalogueLogin: ['Any user name will do; the password is the one of this server.', 'Il nome utente può essere qualsiasi; la password è quella di questo server.'],
+  underway: ['under way', 'in corso'], merging: ['Merging', 'Unione in corso'], merged: ['Merged', 'Unione riuscita'], mergeFailed: ['The merge failed: no volume was kept.', 'L’unione non è riuscita: nessun volume è rimasto.'], mergeStopped: ['The merge was cancelled.', 'L’unione è stata annullata.'],
+  err_merging: ['This series is already being merged.', 'Questa serie è già in corso di unione.'],
   mergeAll: ['Merge several series', 'Unisci più serie'], mergeAllSub: ['One proposal for each series: check it, correct it, tick it', 'Una proposta per ogni serie: guardala, correggila, spuntala'],
   covers_found: ['Covers found', 'Copertine trovate'], covers_none: ['No covers', 'Senza copertine'], covers_unknown: ['Not looked at yet', 'Non ancora esaminate'],
   hint_covers_found: ['A volume begins where a cover was found. Now and then the search is wrong: every picture should be a cover.', 'Un volume comincia dove è stata trovata una copertina. Ogni tanto la ricerca sbaglia: ogni immagine dovrebbe essere una copertina.'],

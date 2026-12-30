@@ -1,0 +1,15 @@
+{
+  "name": "cbzmanager-web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build"
+  },
+  "devDependencies": {
+    "@fontsource/zen-kaku-gothic-new": "^6.0.1",
+    "@sveltejs/vite-plugin-svelte": "^7.4.0",
+    "svelte": "^5.63.1",
+    "vite": "^8.4.6"
+  }
+}

@@ -3,6 +3,7 @@
   import Header from './Header.svelte'
   import Icon from './Icon.svelte'
   import { count, errorText, num, t } from './i18n.svelte.js'
+  import { infoJobs, shared } from './metadata.js'
 
   let path = $derived(app.route.path)
   let dir = $derived(path.slice(0, Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'))))
@@ -35,8 +36,6 @@
   let changes = $derived(data ? Object.fromEntries(data.names.filter((n) => String(v[n] ?? '').trim() !== (data.fields[n] ?? '')).map((n) => [n, String(v[n] ?? '').trim()])) : {})
   let me = $derived(siblings.find((f) => f.path === path))
   let group = $derived(siblings.filter((f) => f.kind === me?.kind))
-  const own = ['Number', 'Title', 'PageCount', 'Volume'] // never copied to the other files
-  let targets = $derived(everywhere ? group : [me])
 
   const groups = [
     ['general', ['Series', 'Number', 'Title', 'Volume', 'Count', 'PageCount', 'AlternateSeries', 'AlternateNumber', 'AlternateCount', 'Format']],
@@ -53,11 +52,9 @@
 
   async function save(e) {
     e.preventDefault()
-    const fields = everywhere ? Object.fromEntries(Object.entries(changes).filter(([k]) => !own.includes(k))) : changes
-    await startJob('metadata', targets.map((f) => f.path), { fields, force: data.bad, fromName: false, permanent })
-    // Its own number and title go only into this file.
-    const mine = Object.fromEntries(Object.entries(changes).filter(([k]) => own.includes(k)))
-    if (everywhere && Object.keys(mine).length) await startJob('metadata', [path], { fields: mine, permanent })
+    for (const { paths, fields, force } of infoJobs(path, changes, everywhere ? group.map((f) => f.path) : [], data.bad)) {
+      if (!(await startJob('metadata', paths, { fields, force, permanent }))) return
+    }
   }
   const remove = () => startJob('comicinfo', [path], { permanent })
 </script>
@@ -96,7 +93,7 @@
         <label class="check"><input type="radio" bind:group={everywhere} value={true} /> <span>{t(me?.kind === 'volume' ? 'allVolumes' : 'allChapters')} ({num(group.length)})<small>{t('ownFields')}</small></span></label>
         <h2>{t('fillIn')}</h2>
         <button type="button" onclick={() => fill(data.guess)}>{t('fromFileName')}</button>
-        <button type="button" disabled={!data.previous} title={data.previousName} onclick={() => fill(Object.fromEntries(Object.entries(data.previous).filter(([k]) => !own.includes(k))))}>{t('fromPrevious')}</button>
+        <button type="button" disabled={!data.previous} title={data.previousName} onclick={() => fill(shared(data.previous))}>{t('fromPrevious')}</button>
         <label class="check"><input type="checkbox" bind:checked={() => !permanent, (x) => (permanent = !x)} /> {t('keepOriginal')}</label>
         <button class="primary" disabled={!Object.keys(changes).length}><Icon name="check" /> {t('save')}{Object.keys(changes).length ? ` (${num(Object.keys(changes).length)})` : ''}</button>
       </aside>

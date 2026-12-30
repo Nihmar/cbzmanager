@@ -255,7 +255,7 @@ func (a *App) recover() error {
 				return
 			}
 			_, storedErr := os.Lstat(t.stored)
-			_, pathErr := os.Lstat(t.path)
+			st, pathErr := os.Lstat(t.path)
 			switch {
 			case storedErr != nil && pathErr == nil: // it never moved
 				a.db.Exec(`DELETE FROM trash WHERE id = ?`, t.id)
@@ -271,13 +271,15 @@ func (a *App) recover() error {
 					a.settle(t.id, false)
 					break
 				}
-				// Anything here is our own half-written file: the original was
-				// moved away a moment before the interruption.
+				// Most likely our own half-written file, but somebody may have
+				// put another one here since: it goes to the trash as well.
 				if pathErr == nil {
-					if err := os.Remove(t.path); err != nil {
+					id, _, err := a.stash(newBatch(), "interrupted", t.path, st, "")
+					if err != nil {
 						log.Printf("trash: %v", err)
 						return
 					}
+					a.settle(id, false)
 				}
 				if err := putBack(t.stored, t.path); err != nil {
 					log.Printf("trash: %v", err)

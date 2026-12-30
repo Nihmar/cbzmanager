@@ -189,9 +189,10 @@ func TestSafeReplacement(t *testing.T) {
 		left string // what is found in the original place
 		want string
 	}{
-		"nothing written": {"", original},
-		"half written":    {"ne", original},
-		"all written":     {"new", "new"},
+		"nothing written":  {"", original},
+		"half written":     {"ne", original},
+		"put back by hand": {"another copy", original},
+		"all written":      {"new", "new"},
 	} {
 		reset()
 		hash := "11507a0e2f5e69d5dfa40a62a1bd7b6ee57e6bcd85c67c9b8431b36fff21c437" // of "new"
@@ -206,6 +207,11 @@ func TestSafeReplacement(t *testing.T) {
 		}
 		if got := read(t, p); got != crash.want {
 			t.Errorf("%s: found %d bytes", name, len(got))
+		}
+		if crash.left != "" && crash.left != "new" { // it may be the user's own
+			if rows, _ := a.trashRows(`done = 1 AND reason = 'interrupted'`); len(rows) != 1 || read(t, rows[0].stored) != crash.left {
+				t.Errorf("%s: what was there is lost: %+v", name, rows)
+			}
 		}
 		var open int
 		if a.db.QueryRow(`SELECT COUNT(*) FROM trash WHERE done = 0`).Scan(&open); open != 0 {

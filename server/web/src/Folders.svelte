@@ -1,5 +1,5 @@
 <script>
-  import { api, attempt, base, go, link, toast } from './app.svelte.js'
+  import { api, attempt, base, go, link, phone, toast } from './app.svelte.js'
   import Header from './Header.svelte'
   import Icon from './Icon.svelte'
   import { num, t } from './i18n.svelte.js'
@@ -39,8 +39,9 @@
   ] : [])
 </script>
 
-<Header title={t('folders')} sub={t('foldersHint')}>
+<Header title={t('folders')} sub={phone.current ? t('foldersShort') : t('foldersHint')}>
   <button onclick={() => input.click()} disabled={!!sending}><Icon name="up" /> {t('upload')}</button>
+  {#snippet compact()}{/snippet}
 </Header>
 <input bind:this={input} type="file" accept=".cbz,.cbr" multiple hidden onchange={() => upload([...input.files])} />
 
@@ -57,7 +58,7 @@
     <button class="drop" disabled={!!sending} onclick={() => input.click()}
       ondragover={(e) => e.preventDefault()} ondrop={(e) => { e.preventDefault(); upload([...e.dataTransfer.files]) }}>
       <Icon name="up" />
-      <strong>{sending ? `${t('uploading')} ${sending}` : t('dropHere')}</strong>
+      <strong>{sending ? `${t('uploading')} ${sending}` : t(phone.current ? 'upload' : 'dropHere')}</strong>
       <span class="muted small">{t('dropHint')}</span>
     </button>
   </section>
@@ -76,7 +77,7 @@
         {/each}
       </div>
       <div class="row wrap">
-        <span class="grow muted small">{t('onlyAllowed')}</span>
+        <span class="grow muted small only">{t('onlyAllowed')}</span>
         <button disabled={!place.path} onclick={addLibrary}><Icon name="plus" /> {t('addLibrary')}</button>
         <button class="primary" disabled={!place.path} onclick={() => go('folder', { path: place.path })}>{t('openFolder')}</button>
       </div>
@@ -93,4 +94,7 @@
   .drop { flex-direction: column; gap: 6px; padding: 28px 16px; background: none; border-style: dashed; white-space: normal; }
   .list { max-height: 55vh; overflow: auto; border-block: 1px solid var(--line); }
   .list button { width: 100%; justify-content: flex-start; text-align: left; border-radius: 0; border-bottom-color: var(--line); white-space: normal; }
+  .list .grow { overflow-wrap: anywhere; }
+  :global(.phone) .only { flex-basis: 100%; }
+  :global(.phone) .list button { padding: 0 4px; }
 </style>

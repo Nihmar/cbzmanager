@@ -1,5 +1,6 @@
 <script>
-  import { api, attempt, base, url } from './app.svelte.js'
+  import { api, attempt, base, phone, url } from './app.svelte.js'
+  import { onBack } from './back.js'
   import Header from './Header.svelte'
   import Icon from './Icon.svelte'
   import { num, t } from './i18n.svelte.js'
@@ -16,6 +17,7 @@
   let busy = $state(false)
   let error = $state('')
   let replace = $state(false)
+  $effect(() => (phone.current ? onBack(onclose) : undefined))
 
   const show = (address) => url('images/show', { url: address, v: 1 })
   async function search(e) {
@@ -81,10 +83,15 @@
       <Picture src={current} ratio="2 / 3" fit="contain" />
     {/if}
     <label class="check"><input type="checkbox" bind:checked={replace} /> {t('replaceFirst')}</label>
-    <button class="primary" disabled={!picked || busy} onclick={add}>{t(busy && picked ? 'working' : replace ? 'replaceIt' : 'addFront')}</button>
+    <button class="primary desk" disabled={!picked || busy} onclick={add}>{t(busy && picked ? 'working' : replace ? 'replaceIt' : 'addFront')}</button>
     <p class="muted small">{t('applyHint')}</p>
   </aside>
 </div>
+{#if phone.current}
+  <div class="actions">
+    <button class="primary grow" disabled={!picked || busy} onclick={add}>{t(busy && picked ? 'working' : replace ? 'replaceIt' : 'addFront')}</button>
+  </div>
+{/if}
 
 <style>
   .split { flex: 1; display: flex; align-items: stretch; }
@@ -95,5 +102,8 @@
   li button[aria-pressed='true'] { outline: 3px solid var(--accent); }
   .name { display: block; overflow-wrap: anywhere; }
   .panel { flex: none; width: 300px; padding: 18px 20px 24px; background: var(--panel); border-left: 1px solid var(--line); }
-  @media (max-width: 720px) { .split { flex-direction: column; } .panel { width: 100%; border: 0; } }
+  :global(.phone) .split { flex-direction: column; }
+  :global(.phone) .panel { width: 100%; padding: 16px; border: 0; }
+  :global(.phone) .panel > :global(.picture) { max-width: 160px; }
+  :global(.phone) ul { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 12px 8px; }
 </style>

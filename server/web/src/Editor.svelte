@@ -1,5 +1,6 @@
 <script>
-  import { api, attempt } from './app.svelte.js'
+  import { api, attempt, phone } from './app.svelte.js'
+  import { onBack } from './back.js'
   import { gutters, isNeutral, levels, matrix, neutral, svgMatrix } from './colours.js'
   import Header from './Header.svelte'
   import Icon from './Icon.svelte'
@@ -103,6 +104,7 @@
     if (!failed && !stopped) onapply(result)
   }
   function close() { if (progress >= 0) stopped = true; else onclose() }
+  $effect(() => (phone.current ? onBack(onclose) : undefined))
   const shown = (key, v) => (key === 'gamma' ? num(v / 100, 2) : key === 'saturation' ? `${v}%` : (v > 0 ? '+' : '') + v)
 </script>
 
@@ -193,7 +195,7 @@
     {/if}
 
     {#if progress >= 0}<progress max={pages.length} value={progress}></progress>{/if}
-    <div class="row">
+    <div class={phone.current ? 'actions' : 'row'}>
       <button class="primary grow" disabled={!ready} onclick={apply}>{t(progress >= 0 ? 'working' : 'apply')}</button>
       <button onclick={close}>{t('cancel')}</button>
     </div>
@@ -220,5 +222,10 @@
   fieldset { margin: 0; padding: 0; border: 0; display: flex; flex-direction: column; gap: 10px; }
   legend { padding: 0 0 8px; color: var(--muted); font-size: 13px; }
   progress { width: 100%; }
-  @media (max-width: 720px) { .split { flex-direction: column; } .panel { width: 100%; border: 0; } }
+  /* The page stays in sight while the finger is on the controls below it. */
+  :global(.phone) .split { display: block; }
+  :global(.phone) .stage { position: sticky; top: 60px; z-index: 5; max-height: 46dvh; padding: 8px 16px; overflow-y: auto; background: var(--bg); }
+  :global(.phone) .frame img { max-height: calc(46dvh - 16px); }
+  :global(.phone) .grid { grid-template-columns: repeat(auto-fill, minmax(80px, 1fr)); gap: 8px; }
+  :global(.phone) .panel { width: 100%; padding: 14px 16px 24px; border: 0; }
 </style>

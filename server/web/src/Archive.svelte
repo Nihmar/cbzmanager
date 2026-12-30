@@ -1,6 +1,7 @@
 <script>
+  import { onDestroy } from 'svelte'
   import AddImage from './AddImage.svelte'
-  import { api, app, ask, attempt, base, go, link, live, toast, url } from './app.svelte.js'
+  import { api, app, ask, attempt, base, go, link, live, phone, toast, url } from './app.svelte.js'
   import Editor from './Editor.svelte'
   import Header from './Header.svelte'
   import Icon from './Icon.svelte'
@@ -25,6 +26,7 @@
   let over = $state(-1)
   let input = $state()
   const sel = new Selection()
+  onDestroy(() => sel.stop())
 
   let path = $derived(app.route.path)
   let order = $derived(pages.map((p) => p.id))
@@ -56,7 +58,7 @@
   }
   $effect(() => {
     live.changes
-    if (data?.file.path !== path) { data = null; editing = null; adding = false; sel.clear(); load(path) }
+    if (data?.file.path !== path) { data = null; editing = null; adding = false; sel.stop(); load(path) }
     else if (!busy) load(path, true)
   })
 
@@ -159,10 +161,23 @@
     { label: 'reverse', icon: 'rev', run: () => change([...pages].reverse()) },
     { label: 'renumberAll', icon: 'num', run: () => change(numbered(pages)) },
   ]
+  // On a phone: what concerns the whole file, and the selected pages.
+  const fileMenu = () => (menu = { title: f.name, items: [
+    { label: 'manageInfo', icon: 'info', run: () => go('comicinfo', { path }) },
+    ...(data.readonly ? [] : [
+      { label: 'addFront', icon: 'plus', line: true, run: () => input.click() },
+      { label: 'fromInternet', icon: 'net', run: () => (adding = true) },
+      ...listActions,
+    ]),
+    { label: 'previousFile', icon: 'left', line: true, disabled: !data.prev, run: () => go('archive', { path: data.prev }) },
+    { label: 'nextFile', icon: 'right', disabled: !data.next, run: () => go('archive', { path: data.next }) },
+  ] })
+  const pickedMenu = () => (menu = { title: count(sel.size, 'pageOne', 'pageMany'), items: actions.filter((a) => ['read', 'moveFirst', 'moveLast'].includes(a.label)) })
   const read = (p) => go('read', { path, n: p?.n ?? 0 })
   function openMenu(e, p) {
     e.preventDefault()
     if (data.readonly) return
+    if (phone.current) return sel.picking ? sel.toggle(p.id) : sel.start(p.id)
     if (!sel.has(p.id)) sel.set([p.id])
     menu = { x: e.clientX, y: e.clientY, items: actions }
   }
@@ -202,6 +217,17 @@
   <Editor {path} pages={editing} total={pages.length} src={pageUrl} onapply={applyEdit} onclose={() => (editing = null)} />
 {:else if adding}
   <AddImage {path} current={pages[0] && pageUrl(pages[0], true)} onadd={(pic, replace) => { adding = false; insertFront([pic], replace) }} onclose={() => (adding = false)} />
+{:else if sel.picking}
+  <Header title={count(sel.size, 'selectedOne', 'selected')} onleave={() => sel.stop()}>
+    <button class="plain all" onclick={() => sel.set(sel.size === order.length ? [] : order)}>{t(sel.size === order.length ? 'none' : 'everything')}</button>
+  </Header>
+  <div class="actions" role="toolbar" aria-label={t('selected')}>
+    <button class="tab" disabled={!sel.size} onclick={() => (editing = chosen)}><Icon name="edit" size={22} /> {t('edit')}</button>
+    <button class="tab" disabled={!sel.size} onclick={() => step(-1)}><Icon name="left" size={22} /> {t('before')}</button>
+    <button class="tab" disabled={!sel.size} onclick={() => step(1)}><Icon name="right" size={22} /> {t('after')}</button>
+    <button class="tab error" disabled={!sel.size} onclick={remove}><Icon name="trash" size={22} /> {t('removeShort')}</button>
+    <button class="tab" disabled={!sel.size} onclick={pickedMenu}><Icon name="more" size={22} width={3} /> {t('more')}</button>
+  </div>
 {:else}
   <Header title={base(path)} crumbs={data ? [[t('library'), link('library')], [base(data.dir), link('folder', { path: data.dir })]] : []}
     sub={f && `${count(pages.length, 'page', 'pages')} · ${size(f.size)}${f.pages && f.webp === f.pages ? ' · WebP' : ''}${data.readonly ? ' · ' + t('readonlyCbr') : f.depth ? ' · ' + t(f.problems.length ? 'damaged' : 'validated') : ''}`}>
@@ -211,13 +237,16 @@
       <a class="button" href={link('comicinfo', { path })}><Icon name="info" /> ComicInfo.xml</a>
       <button class="primary" onclick={() => read(chosen[0])}><Icon name="eye" /> {t('read')}</button>
     {/if}
+    {#snippet compact()}{#if data}<button class="icon plain" onclick={fileMenu} aria-label={t('more')}><Icon name="more" size={22} width={3} /></button>{/if}{/snippet}
   </Header>
+{/if}
+{#if !editing && !adding}
 
   {#if error}<p class="body error" role="alert">{error}</p>
   {:else if !data}<p class="body muted">{t('loading')}</p>
   {:else}
     {#if data.readonly}<p class="note muted">{t('cbrHint')}</p>
-    {:else}
+    {:else if !phone.current}
       <div class="bar row wrap">
         <strong>{sel.size ? count(sel.size, 'pageOne', 'pageMany') : t('noneSelected')}</strong>
         {#if sel.size}<button class="icon plain" onclick={() => sel.clear()} aria-label={t('clearSelection')} title={t('clearSelection')}><Icon name="x" /></button>{/if}
@@ -228,19 +257,25 @@
         <button onclick={() => change(numbered(pages))}><Icon name="num" /> {t('renumberAll')}</button>
         <button class="icon" aria-label={t('more')} title={t('more')} onclick={(e) => { const r = e.currentTarget.getBoundingClientRect(); menu = { x: r.left, y: r.bottom + 4, items: sel.size ? actions : listActions } }}><Icon name="more" /></button>
       </div>
-      <input bind:this={input} type="file" accept="image/*" multiple hidden onchange={() => { addFiles([...input.files]); input.value = '' }} />
     {/if}
+    {#if phone.current}
+      <div class="row start">
+        <button class="primary grow" onclick={() => read()}><Icon name="play" width={2.2} /> {t('read')}</button>
+        {#if !data.readonly}<button disabled={sel.picking} onclick={() => sel.start()}><Icon name="check" /> {t('select')}</button>{/if}
+      </div>
+    {/if}
+    <input bind:this={input} type="file" accept="image/*" multiple hidden onchange={() => { addFiles([...input.files]); input.value = '' }} />
     {#if stale}<p class="note warn">{t('staleEdit')}</p>{/if}
     <ul class="body" ondragover={(e) => e.preventDefault()} role="list">
       {#each pages as p, i (p.id)}
         <Tile src={pageUrl(p, true)} ratio="2 / 3" fit="contain" label={num(i + 1)} title={shownNames[i]}
           note={p.picture ? t('changed') : displaced.has(p.id) ? t('movedPage') : ext(p.name).slice(1)}
           badge={f.problems.some((x) => x.page === p.n + 1) && !p.picture ? t('damaged') : ''} bad
-          selected={sel.has(p.id)} selecting={sel.size > 0} data-over={over === i || undefined}
-          draggable={!data.readonly} ondragstart={(e) => drag(e, p)} ondragend={() => (over = -1)}
+          selected={sel.has(p.id)} selecting={sel.size > 0 || sel.picking} data-over={over === i || undefined}
+          draggable={!data.readonly && !phone.current} ondragstart={(e) => drag(e, p)} ondragend={() => (over = -1)}
           ondragover={(e) => { e.preventDefault(); over = i + (after(e) ? 1 : 0) }} ondrop={(e) => { e.stopPropagation(); drop(e, i) }}
           onselect={(e) => sel.click(p.id, order, e)} ontoggle={() => sel.toggle(p.id)}
-          onopen={() => (data.readonly ? read(p) : (editing = [p]))} onmenu={(e) => openMenu(e, p)} />
+          onopen={() => (data.readonly || (phone.current && p.n !== undefined) ? read(p) : (editing = [p]))} onmenu={(e) => openMenu(e, p)} />
       {/each}
     </ul>
     {#if dirty}
@@ -248,7 +283,7 @@
         <div class="grow"><strong>{count(history.length, 'pendingOne', 'pendingMany')}</strong>
           <div class="muted small">{t(willNumber ? 'willNumber' : 'staysOnServer')}</div></div>
         <label class="check"><input type="checkbox" bind:checked={() => !permanent, (v) => (permanent = !v)} /> {t('keepOriginal')}</label>
-        <button onclick={undo} title="Ctrl Z"><Icon name="undo" /> {t('undo')}</button>
+        <button class={{ icon: phone.current }} onclick={undo} title="Ctrl Z" aria-label={t('undo')}><Icon name="undo" /> <span class="desk">{t('undo')}</span></button>
         <button onclick={revert}>{t('revert')}</button>
         <button class={permanent ? 'danger' : 'primary'} disabled={busy} onclick={save} title="Ctrl S"><Icon name="check" /> {t('saveChanges')}</button>
       </footer>
@@ -266,4 +301,13 @@
   footer { position: sticky; bottom: 0; z-index: 5; padding: 12px 24px; background: var(--raised); border-top: 1px solid var(--accent); }
   footer .grow { min-width: 240px; }
   footer .check { align-items: center; margin-right: 8px; }
+  .all { color: var(--accent-text); font-weight: 700; }
+  :global(.phone) .start { padding: 4px 16px 8px; }
+  :global(.phone) .note { padding: 4px 16px 8px; }
+  :global(.phone) ul { grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 8px 4px; padding-inline: 13px; }
+  :global(.phone) footer { bottom: var(--foot); padding: 10px 16px; }
+  :global(.phone) footer .grow { flex: 1 1 calc(100% - 60px); min-width: 0; }
+  :global(.phone) footer .check { order: 1; flex-basis: 100%; }
+  :global(.phone) footer button:not(.icon) { order: 2; }
+  :global(.phone) footer .primary, :global(.phone) footer .danger { flex: 1; }
 </style>

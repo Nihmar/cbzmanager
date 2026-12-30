@@ -264,3 +264,27 @@ func TestGate(t *testing.T) {
 		time.Sleep(time.Millisecond)
 	}
 }
+
+// A job being stopped still needs what the list knows about it.
+func TestForgetWaitsForTheEnd(t *testing.T) {
+	a, files := queueFixture(t, 1)
+	id, err := a.enqueue("validate", "", "x", files, Params{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.db.Exec(`UPDATE jobs SET state = 'cancelled', finished = 1`)
+	end := a.begin(id, &live{cancel: func() {}, done: make(chan struct{})})
+	if err := a.control(id, "forget"); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("%v", err)
+	}
+	if s := state(t, a, id).State; s != "cancelled" {
+		t.Errorf("it was forgotten too early: %s", s)
+	}
+	end()
+	if err := a.control(id, "forget"); err != nil {
+		t.Error(err)
+	}
+	if j, _ := a.jobs(`1`); len(j) != 0 {
+		t.Errorf("%+v", j)
+	}
+}

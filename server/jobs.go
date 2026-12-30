@@ -646,6 +646,12 @@ func (a *App) control(id int64, action string) error {
 		}
 		q = `UPDATE jobs SET state = 'queued', finished = 0 WHERE id = ? AND state IN ('done', 'cancelled')`
 	case "forget":
+		a.mu.Lock()
+		busy := a.running[id] != nil
+		a.mu.Unlock()
+		if busy { // cancelled, but a merge may still be taking its volumes back
+			return fs.ErrNotExist
+		}
 		// A merge whose chapters are in the trash is only hidden: undoing it
 		// takes the list of its volumes.
 		q = `UPDATE jobs SET state = 'forgotten' WHERE id = ? AND state IN ('done', 'cancelled')`

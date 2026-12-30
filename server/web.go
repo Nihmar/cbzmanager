@@ -274,6 +274,16 @@ func (a *App) routes(api *http.ServeMux, auth *Auth) {
 	}))
 	api.HandleFunc("POST /api/names", reply(a.previewNames))
 	api.HandleFunc("GET /api/health", reply(func(*http.Request) (any, error) { return a.health() }))
+	api.HandleFunc("POST /api/health/ignore", reply(func(r *http.Request) (any, error) {
+		in, err := readJSON[struct {
+			Issue, Path string
+			On          bool
+		}](r)
+		if err != nil {
+			return nil, err
+		}
+		return nil, a.ignore(in.Issue, in.Path, in.On)
+	}))
 	api.HandleFunc("GET /api/webp", func(w http.ResponseWriter, r *http.Request) { // what a page would become
 		p, err := a.queryPath(r)
 		var data []byte

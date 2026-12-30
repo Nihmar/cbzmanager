@@ -30,7 +30,7 @@ func TestEveryAddressIsGuarded(t *testing.T) {
 	bodies := map[string]string{"POST libraries": `{"path":"/etc"}`, "POST jobs": `{"kind":"validate","paths":["/etc"]}`,
 		"POST merge": `{"dir":"/etc"}`, "POST trash": `{"paths":["/etc"]}`, "POST rename": `{"path":"/etc","name":"x.cbz"}`}
 	other := []string{"GET thumb", "GET library", "POST scan", "DELETE libraries", "GET cover", "POST upload", "GET events", "GET status", "GET job", "POST job",
-		"GET trash", "POST trash/restore", "DELETE trash", "GET health", "GET settings", "PUT settings", "POST password", "GET images", "GET images/show"}
+		"GET trash", "POST trash/restore", "DELETE trash", "GET health", "POST health/ignore", "GET settings", "PUT settings", "POST password", "GET images", "GET images/show"}
 
 	for _, p := range paths {
 		method, what, _ := strings.Cut(p, " ")

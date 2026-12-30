@@ -297,6 +297,18 @@ func TestStopping(t *testing.T) {
 	}
 }
 
+// The page may show pictures it has fetched itself, as "Try on a page" does.
+func TestHeaders(t *testing.T) {
+	c := newClient(t, testApp(t, t.TempDir()))
+	h := c.request("GET", "status", nil, "").Header()
+	if p := h.Get("Content-Security-Policy"); !strings.Contains(p, "default-src 'self';") || !strings.Contains(p, "img-src 'self' blob:;") || strings.Contains(p, "unsafe") {
+		t.Errorf("policy: %s", p)
+	}
+	if h.Get("X-Content-Type-Options") != "nosniff" || h.Get("Referrer-Policy") != "no-referrer" || h.Get("Cache-Control") != "no-store" {
+		t.Errorf("%v", h)
+	}
+}
+
 func TestEventsEndWithTheSession(t *testing.T) {
 	a := testApp(t, t.TempDir())
 	c := newClient(t, a)

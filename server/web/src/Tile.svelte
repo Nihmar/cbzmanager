@@ -3,7 +3,7 @@
   import { t } from './i18n.svelte.js'
   import Picture from './Picture.svelte'
 
-  let { src, label, title = label, note = '', badge = '', bad = false, selected, selecting = false, ratio, fit, filter, onselect, ontoggle, onopen, onmenu, ...rest } = $props()
+  let { src, label, title = label, note = '', badge = '', bad = false, selected, selecting = false, ratio, fit, filter, reading, onselect, ontoggle, onopen, onmenu, ...rest } = $props()
 </script>
 
 <li {...rest}>
@@ -14,7 +14,9 @@
     onkeydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); onopen(e) } }}
   >
     <span class={['frame', { selected }]} style:filter={filter}>
-      <Picture {src} {ratio} {fit}>{#if badge}<span class={['badge', { bad }]}>{badge}</span>{/if}</Picture>
+      <Picture {src} {ratio} {fit}>{#if badge}<span class={['badge', { bad }]}>{badge}</span>{/if}
+        {#if reading?.done}<span class="read" title={t('alreadyRead')}><Icon name="check" size={13} width={3} /></span>
+        {:else if reading}<progress max={reading.pages} value={reading.page + 1} aria-label={t('page')}></progress>{/if}</Picture>
     </span>
     <span class="row line"><strong>{label}</strong><span class="muted small">{note}</span></span>
   </button>
@@ -27,6 +29,8 @@
   .frame { display: block; border-radius: 3px; }
   .selected { outline: 3px solid var(--accent); outline-offset: 1px; }
   .badge { position: absolute; right: 0; top: 0; }
+  .read { position: absolute; right: 5px; bottom: 5px; padding: 3px; border-radius: 50%; background: var(--ok); color: var(--bg); }
+  progress { position: absolute; left: 0; bottom: 0; width: 100%; height: 5px; }
   .line { justify-content: space-between; margin-top: 6px; }
   strong { overflow: hidden; text-overflow: ellipsis; }
   input { position: absolute; left: 10px; top: 10px; width: 20px !important; height: 20px !important; opacity: 0; }

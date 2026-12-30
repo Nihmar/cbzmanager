@@ -147,7 +147,7 @@ func (a *App) prepare(allow []string) error {
 			return err
 		}
 	}
-	if _, err := a.db.Exec(schema + trashSchema + jobSchema + editSchema + nightSchema + healthSchema); err != nil {
+	if _, err := a.db.Exec(schema + trashSchema + jobSchema + editSchema + nightSchema + healthSchema + readingSchema); err != nil {
 		return err
 	}
 	for _, d := range allow {

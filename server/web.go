@@ -509,22 +509,23 @@ func (a *App) describe(p string) (any, error) {
 		ar.Close()
 	}
 	var prev, next string
-	list, _ := os.ReadDir(filepath.Dir(p))
-	list = slices.DeleteFunc(list, func(e fs.DirEntry) bool { return e.IsDir() || !isArchive(e.Name()) || strings.HasPrefix(e.Name(), ".") })
-	for i, e := range list {
-		if e.Name() != filepath.Base(p) {
-			continue
-		}
+	names, _ := archiveNames(filepath.Dir(p))
+	sortReading(names)
+	if i := slices.Index(names, filepath.Base(p)); i >= 0 {
 		if i > 0 {
-			prev = filepath.Join(filepath.Dir(p), list[i-1].Name())
+			prev = filepath.Join(filepath.Dir(p), names[i-1])
 		}
-		if i+1 < len(list) {
-			next = filepath.Join(filepath.Dir(p), list[i+1].Name())
+		if i+1 < len(names) {
+			next = filepath.Join(filepath.Dir(p), names[i+1])
 		}
+	}
+	read, err := a.reading(p)
+	if err != nil {
+		return nil, err
 	}
 	kind, number := classify(filepath.Base(p))
 	return map[string]any{
-		"file":  FileInfo{filepath.Base(p), p, kind, number, st.Size(), etagOf(st), false, info},
+		"file":  FileInfo{filepath.Base(p), p, kind, number, st.Size(), etagOf(st), false, read, info},
 		"dir":   filepath.Dir(p),
 		"pages": pages, "prev": prev, "next": next, "readonly": isCBR(p),
 	}, nil
@@ -609,6 +610,7 @@ func newHandler(app *App, a *Auth) http.Handler {
 	api := http.NewServeMux()
 	app.routes(api, a)
 	app.editRoutes(api)
+	app.readingRoutes(api)
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {

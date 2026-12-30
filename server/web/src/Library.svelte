@@ -1,11 +1,12 @@
 <script>
-  import { api, app, attempt, base, link, live, url } from './app.svelte.js'
+  import { api, app, attempt, base, link, live, shortName, url } from './app.svelte.js'
   import Header from './Header.svelte'
   import Icon from './Icon.svelte'
   import { count, num, size, t } from './i18n.svelte.js'
   import Picture from './Picture.svelte'
 
   let data = $state.raw(null)
+  let going = $state.raw([]) // series to go on reading
   let error = $state('')
   let query = $state('')
   let filter = $state('all')
@@ -14,7 +15,7 @@
 
   async function load() {
     try {
-      data = await api('GET', 'library')
+      ;[data, going] = await Promise.all([api('GET', 'library'), api('GET', 'reading')])
       error = ''
     } catch (e) {
       error = e.message
@@ -26,6 +27,10 @@
   async function rescan() {
     await attempt(() => api('POST', 'scan'))
     load()
+  }
+
+  async function hide(c) {
+    if (await attempt(() => api('POST', 'reading', {}, { paths: [c.path], state: 'hidden' }))) going = going.filter((x) => x !== c)
   }
 
   const filters = {
@@ -79,6 +84,25 @@
     <a class="button primary" href={link('folders')}><Icon name="plus" /> {t('addLibrary')}</a>
   </div>
 {:else if data}
+  {#if going.length && !query && filter === 'all'}
+    <section class="going">
+      <h2>{t('continue')}</h2>
+      <ol>
+        {#each going as c (c.series)}
+          <li>
+            <a href={link('read', { path: c.path })} title={c.name}>
+              <Picture src={url('thumb', { path: c.path, n: -1, v: c.etag })}>
+                {#if c.page}<progress max={c.pages} value={c.page + 1} aria-label={t('page')}></progress>{/if}
+              </Picture>
+              <div class="name">{base(c.series)}</div>
+              <div class="muted small">{shortName(c.name, base(c.series))}{c.page ? ` · ${t('page')} ${num(c.page + 1)}` : ''}</div>
+            </a>
+            <button class="icon hide" onclick={() => hide(c)} title={t('hideThis')} aria-label="{t('hideThis')}: {base(c.series)}"><Icon name="x" size={14} /></button>
+          </li>
+        {/each}
+      </ol>
+    </section>
+  {/if}
   <div class="tools">
     {#each Object.keys(filters) as f (f)}
       <button class="filter" aria-pressed={filter === f} onclick={() => (filter = f)}>{t(f)} {num(data.series.filter(filters[f]).length)}</button>
@@ -122,5 +146,12 @@
   li { min-width: 0; content-visibility: auto; contain-intrinsic-size: auto 300px; }
   li a { display: block; color: var(--text); text-decoration: none; }
   .badges { position: absolute; left: 6px; bottom: 6px; }
+  .going { padding: 16px 24px 4px; }
+  ol { list-style: none; margin: 10px 0 0; padding: 0 0 8px; display: flex; gap: 14px; overflow-x: auto; }
+  ol li { position: relative; flex: 0 0 112px; content-visibility: visible; }
+  ol progress { position: absolute; left: 0; bottom: 0; width: 100%; height: 5px; }
+  .hide { position: absolute; top: 4px; right: 4px; width: 26px; min-height: 26px; opacity: 0; }
+  li:hover .hide, .hide:focus-visible { opacity: 1; }
+  @media (hover: none) { .hide { opacity: 0.85; } }
   .name { margin-top: 8px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 </style>

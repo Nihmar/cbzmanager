@@ -1,4 +1,5 @@
 <script>
+  import { onDestroy } from 'svelte'
   import { api, app, go, link, url } from './app.svelte.js'
   import Icon from './Icon.svelte'
   import { num, t } from './i18n.svelte.js'
@@ -13,7 +14,9 @@
   let strip = $state()
 
   let path = $derived(app.route.path)
-  let n = $derived(Math.max(0, Math.min(Number(app.route.n) || 0, (data?.pages.length ?? 1) - 1)))
+  // Without a page, go on from where the reader stopped.
+  let start = $derived(data?.file.reading && data.file.reading.page + 1 < data.file.reading.pages ? data.file.reading.page : 0)
+  let n = $derived(Math.max(0, Math.min(Number(app.route.n ?? start) || 0, (data?.pages.length ?? 1) - 1)))
   let src = $derived(data?.pages.length ? url('page', { path, n, v: data.file.etag }) : '')
 
   $effect(() => {
@@ -32,10 +35,29 @@
   })
   $effect(() => { if (typeof mode === 'string') localStorage.fit = mode })
 
+  // Keep the place, but not of a page opened only to look at it.
+  let looking = app.route.n !== undefined
+  let unsaved = null
+  function save() {
+    if (!unsaved) return
+    clearTimeout(unsaved.timer)
+    api('PUT', 'reading', { path: unsaved.path }, unsaved.at).catch(() => {}) // the next page tries again
+    unsaved = null
+  }
+  $effect(() => {
+    const at = { page: n, pages: data?.pages.length }
+    if (looking || !at.pages || data.file.path !== path) return
+    if (unsaved?.path !== path) save()
+    clearTimeout(unsaved?.timer)
+    unsaved = { path, at, timer: setTimeout(save, 800) }
+  })
+  onDestroy(save)
+
   const show = (i) => location.replace(link('read', { path, n: i }))
   const file = (p, i = 0) => { if (p) location.replace(link('read', { path: p, n: i })) }
   function step(d) {
     if (!data) return
+    looking = false
     if (n + d < 0) return
     if (n + d >= data.pages.length) return file(data.next)
     show(n + d)

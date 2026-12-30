@@ -344,7 +344,8 @@ type FileInfo struct {
 	Size   int64  `json:"size"`
 	Etag   string `json:"etag"`
 	// Nobody has looked into it yet: Info says nothing.
-	Pending bool `json:"pending,omitempty"`
+	Pending bool     `json:"pending,omitempty"`
+	Reading *Reading `json:"reading,omitempty"`
 	*Info
 }
 
@@ -408,6 +409,10 @@ func (a *App) readFolder(dir string, quick bool) (files []FileInfo, dirs []Folde
 			names = append(names, e.Name())
 		}
 	}
+	read, err := a.readings(dir)
+	if err != nil {
+		return nil, nil, err
+	}
 	numbered := titledFiles(names)
 	for n, st := range stats {
 		if st == nil {
@@ -428,7 +433,7 @@ func (a *App) readFolder(dir string, quick bool) (files []FileInfo, dirs []Folde
 			kind = Titled
 			number, _ = strconv.Atoi(t.number)
 		}
-		files = append(files, FileInfo{list[n].Name(), p, kind, number, st.Size(), etagOf(st), pending, i})
+		files = append(files, FileInfo{list[n].Name(), p, kind, number, st.Size(), etagOf(st), pending, read[p], i})
 	}
 	return files, dirs, nil
 }

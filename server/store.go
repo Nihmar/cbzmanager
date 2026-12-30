@@ -61,10 +61,15 @@ type Settings struct {
 	Rescan    int      `json:"rescan"` // minutes between scans, 0 = never
 	Quality   int      `json:"quality"`
 	PerVolume int      `json:"perVolume"`
+	TrashDays int      `json:"trashDays"` // 0 = keep for ever
+	TrashGB   int      `json:"trashGB"`   // 0 = no limit
+	NightFrom int      `json:"nightFrom"` // hours in which unattended jobs run
+	NightTo   int      `json:"nightTo"`
 }
 
 func defaultSettings() Settings {
-	return Settings{Cores: min(runtime.NumCPU(), 8), MemoryMB: 2048, Rescan: 30, Quality: 75, PerVolume: 7}
+	return Settings{Cores: min(runtime.NumCPU(), 8), MemoryMB: 2048, Rescan: 30, Quality: 75, PerVolume: 7,
+		TrashDays: 30, NightFrom: 1, NightTo: 7}
 }
 
 func (s *Settings) clean() {
@@ -73,6 +78,8 @@ func (s *Settings) clean() {
 	s.Rescan = max(0, s.Rescan)
 	s.Quality = max(1, min(s.Quality, 100))
 	s.PerVolume = max(1, s.PerVolume)
+	s.TrashDays, s.TrashGB = max(0, s.TrashDays), max(0, s.TrashGB)
+	s.NightFrom, s.NightTo = max(0, min(s.NightFrom, 23)), max(0, min(s.NightTo, 23))
 }
 
 // App is the whole server: index, settings and the limits every job respects.
@@ -89,6 +96,11 @@ type App struct {
 
 	cpu, mem *gate        // cores in use; bytes held by archives being built
 	changes  atomic.Int64 // grows whenever files on disk changed
+	rev      atomic.Int64 // grows whenever a job moved
+
+	locks   sync.Map // path -> *sync.Mutex
+	running map[int64]*live
+	wake    map[string]chan struct{} // one per lane
 }
 
 func openApp(dataDir string, allow []string) (*App, error) {
@@ -104,7 +116,8 @@ func openApp(dataDir string, allow []string) (*App, error) {
 	if err != nil {
 		return nil, err
 	}
-	a := &App{db: db, dataDir: dataDir, settings: defaultSettings(), cpu: newGate(1), mem: newGate(1)}
+	a := &App{db: db, dataDir: dataDir, settings: defaultSettings(), cpu: newGate(1), mem: newGate(1),
+		running: map[int64]*live{}, wake: map[string]chan struct{}{"user": make(chan struct{}, 1), "night": make(chan struct{}, 1)}}
 	if err := a.prepare(allow); err != nil {
 		db.Close()
 		return nil, err
@@ -122,7 +135,7 @@ func (a *App) prepare(allow []string) error {
 			return err
 		}
 	}
-	if _, err := a.db.Exec(schema); err != nil {
+	if _, err := a.db.Exec(schema + trashSchema + jobSchema); err != nil {
 		return err
 	}
 	for _, d := range allow {

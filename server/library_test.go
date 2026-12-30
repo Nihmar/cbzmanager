@@ -56,12 +56,12 @@ func writeCBZ(t *testing.T, p string, entries map[string]string) {
 	}
 }
 
-const gif = "GIF89a\x01\x00\x01\x00\x00\x00\x00;"
+const gifPage = "GIF89a\x01\x00\x01\x00\x00\x00\x00;"
 
 func testLibrary(t *testing.T) (*App, string) {
 	t.Helper()
 	root := t.TempDir()
-	page := map[string]string{"notes.txt": "x", "page_002.gif": gif + "2", "page_001.gif": gif + "1"}
+	page := map[string]string{"notes.txt": "x", "page_002.gif": gifPage + "2", "page_001.gif": gifPage + "1"}
 	writeCBZ(t, filepath.Join(root, "Akira", "Akira V001.cbz"), page)
 	writeCBZ(t, filepath.Join(root, "Akira", "Akira - 0010.cbz"), page)
 	writeCBZ(t, filepath.Join(root, "Akira", "Specials", "Akira - SP01.cbz"), page)
@@ -126,7 +126,7 @@ func TestScan(t *testing.T) {
 	if r := mustScan(t, l); r.Added+r.Changed+r.Removed != 0 {
 		t.Fatalf("an unchanged library was rewritten: %+v", r)
 	}
-	writeCBZ(t, filepath.Join(root, "Akira", "Akira V001.cbz"), map[string]string{"longer_name.gif": gif})
+	writeCBZ(t, filepath.Join(root, "Akira", "Akira V001.cbz"), map[string]string{"longer_name.gif": gifPage})
 	os.Remove(filepath.Join(root, "Pluto", "Pluto - 0001.cbz"))
 	if r := mustScan(t, l); r.Changed != 1 || r.Removed != 1 {
 		t.Fatalf("third scan: %+v", r)

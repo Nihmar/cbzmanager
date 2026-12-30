@@ -54,6 +54,7 @@ func (e entry) bytes() ([]byte, error) {
 type archive struct {
 	entries []entry
 	closer  io.Closer
+	rar     string // path, when it is a RAR
 }
 
 func (a *archive) Close() {
@@ -71,10 +72,16 @@ func openArchive(p string) (*archive, error) {
 		if err != nil {
 			return nil, err
 		}
-		for _, f := range files {
-			if !f.IsDir {
-				a.entries = append(a.entries, entry{name: f.Name, size: f.UnPackedSize, open: f.Open})
+		a.rar = p
+		for i, f := range files {
+			if f.IsDir {
+				continue
 			}
+			open := f.Open
+			if f.Solid {
+				open = func() (io.ReadCloser, error) { return openSolid(p, i) }
+			}
+			a.entries = append(a.entries, entry{name: f.Name, size: f.UnPackedSize, open: open})
 		}
 		return a, nil
 	}
@@ -89,6 +96,25 @@ func openArchive(p string) (*archive, error) {
 		}
 	}
 	return a, nil
+}
+
+func openRAR(p string) (*rardecode.ReadCloser, error) { return rardecode.OpenReader(p) }
+
+// openSolid unpacks everything before file n, which solid archives require.
+// ponytail: leafing through one costs a full pass per page; converting it to
+// CBZ is the cure, a cache of the last archive would be the next step.
+func openSolid(p string, n int) (io.ReadCloser, error) {
+	r, err := openRAR(p)
+	if err != nil {
+		return nil, err
+	}
+	for range n + 1 {
+		if _, err := r.Next(); err != nil {
+			r.Close()
+			return nil, err
+		}
+	}
+	return r, nil
 }
 
 func ext(name string) string { return strings.ToLower(path.Ext(name)) }
@@ -247,7 +273,13 @@ func scanInfo(row interface{ Scan(...any) error }) (p string, i *Info, err error
 	if err = row.Scan(&p, &i.etag, &i.Pages, &i.WebP, &i.ComicInfo, &i.Wide, &i.Cover, &i.Depth, &js); err != nil {
 		return "", nil, err
 	}
-	return p, i, json.Unmarshal([]byte(js), &i.Problems)
+	i.Problems, err = parseProblems(js)
+	return p, i, err
+}
+
+func parseProblems(js string) (p []Problem, err error) {
+	err = json.Unmarshal([]byte(js), &p)
+	return p, err
 }
 
 // info returns what is known about an archive, reading its directory of

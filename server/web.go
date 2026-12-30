@@ -207,6 +207,82 @@ func (a *App) routes(api *http.ServeMux, auth *Auth) {
 	})
 	api.HandleFunc("POST /api/upload", reply(a.upload))
 
+	api.HandleFunc("GET /api/events", a.events)
+	api.HandleFunc("GET /api/status", reply(func(*http.Request) (any, error) { return a.status() }))
+	api.HandleFunc("POST /api/jobs", reply(func(r *http.Request) (any, error) {
+		in, err := readJSON[struct {
+			Kind, Lane string
+			Paths      []string
+			Params     Params
+		}](r)
+		if err != nil {
+			return nil, err
+		}
+		id, err := a.addJob(in.Kind, in.Lane, in.Paths, in.Params)
+		return map[string]int64{"id": id}, err
+	}))
+	api.HandleFunc("GET /api/job", reply(a.jobDetails))
+	api.HandleFunc("POST /api/job", reply(func(r *http.Request) (any, error) {
+		id, err := strconv.ParseInt(r.URL.Query().Get("id"), 10, 64)
+		if err != nil {
+			return nil, userError("badrequest")
+		}
+		return nil, a.control(id, r.URL.Query().Get("do"))
+	}))
+
+	api.HandleFunc("GET /api/trash", reply(a.listTrash))
+	api.HandleFunc("POST /api/trash", reply(func(r *http.Request) (any, error) {
+		in, err := readJSON[struct{ Paths []string }](r)
+		if err != nil {
+			return nil, err
+		}
+		files, err := a.expand(in.Paths, isArchive)
+		if err != nil {
+			return nil, err
+		}
+		batch := newBatch()
+		for _, p := range files {
+			if err := a.discard(batch, "removed", p, "", false); err != nil {
+				return nil, err
+			}
+		}
+		return map[string]int{"files": len(files)}, nil
+	}))
+	api.HandleFunc("POST /api/trash/restore", reply(func(r *http.Request) (any, error) { return a.onTrash(r, a.restore) }))
+	api.HandleFunc("DELETE /api/trash", reply(func(r *http.Request) (any, error) { return a.onTrash(r, a.purge) }))
+	api.HandleFunc("POST /api/rename", reply(func(r *http.Request) (any, error) {
+		in, err := readJSON[struct{ Path, Name string }](r)
+		if err != nil {
+			return nil, err
+		}
+		p, err := a.resolve(in.Path)
+		if err != nil {
+			return nil, err
+		}
+		p, err = a.rename(p, in.Name)
+		return map[string]string{"path": p}, err
+	}))
+	api.HandleFunc("GET /api/webp", func(w http.ResponseWriter, r *http.Request) { // what a page would become
+		p, err := a.queryPath(r)
+		var data []byte
+		if err == nil {
+			n, _ := strconv.Atoi(r.URL.Query().Get("n"))
+			data, err = a.pageBytes(p, n)
+		}
+		if err == nil {
+			defer a.cpu.acquire(1)()
+			q, _ := strconv.Atoi(r.URL.Query().Get("q"))
+			data, err = encodeWebP(data, max(1, min(q, 100)))
+		}
+		if err != nil {
+			fail(w, r, err)
+			return
+		}
+		cacheFor(w, r)
+		w.Header().Set("Content-Type", "image/webp")
+		w.Write(data)
+	})
+
 	api.HandleFunc("GET /api/settings", reply(func(*http.Request) (any, error) {
 		return map[string]any{"settings": a.Settings(), "cpus": numCPU, "data": a.dataDir}, nil
 	}))
@@ -238,6 +314,82 @@ func (a *App) routes(api *http.ServeMux, auth *Auth) {
 		auth.setCookie(w, sessionLife)
 		w.WriteHeader(http.StatusNoContent)
 	})
+}
+
+const maxRows = 2000 // more than anybody reads in a table; the CSV has all
+
+func (a *App) jobDetails(r *http.Request) (any, error) {
+	id := r.URL.Query().Get("id")
+	jobs, err := a.jobs(`id = ?`, id)
+	if err != nil {
+		return nil, err
+	}
+	if len(jobs) == 0 {
+		return nil, fs.ErrNotExist
+	}
+	limit := maxRows
+	if r.URL.Query().Has("all") {
+		limit = -1
+	}
+	items, err := a.items(`job = ? ORDER BY CASE state WHEN 'error' THEN 0 WHEN 'ok' THEN 1 ELSE 2 END, n LIMIT ?`, id, limit)
+	if err != nil {
+		return nil, err
+	}
+	type row struct {
+		Path  string `json:"path"`
+		State string `json:"state"`
+		Result
+	}
+	rows := []row{}
+	for _, i := range items {
+		rows = append(rows, row{i.path, i.state, i.Result})
+	}
+	var saved int // originals that can still come back
+	err = a.db.QueryRow(`SELECT COUNT(*) FROM trash WHERE batch = ? AND done = 1`, id).Scan(&saved)
+	return map[string]any{"job": jobs[0], "items": rows, "saved": saved}, err
+}
+
+func (a *App) listTrash(r *http.Request) (any, error) {
+	if batch := r.URL.Query().Get("batch"); batch != "" {
+		rows, err := a.trashRows(`done = 1 AND batch = ?`, batch)
+		type row struct {
+			ID   int64  `json:"id"`
+			Path string `json:"path"`
+		}
+		out := []row{}
+		for _, t := range rows {
+			out = append(out, row{t.id, t.path})
+		}
+		return out, err
+	}
+	groups, err := a.trashGroups()
+	if err != nil {
+		return nil, err
+	}
+	s := a.Settings()
+	return map[string]any{"groups": groups, "days": s.TrashDays, "limitGB": s.TrashGB}, nil
+}
+
+// onTrash applies f to the trashed files chosen by batch or id, or to all.
+func (a *App) onTrash(r *http.Request, f func(string, ...any) (int, error)) (any, error) {
+	q := r.URL.Query()
+	var n int
+	var err error
+	switch {
+	case q.Get("id") != "":
+		n, err = f(`id = ?`, q.Get("id"))
+	case q.Get("batch") != "":
+		n, err = f(`batch = ?`, q.Get("batch"))
+	case q.Has("all"):
+		n, err = f(`1`)
+	default:
+		return nil, userError("badrequest")
+	}
+	if err == nil && n == 0 && !q.Has("all") {
+		err = fs.ErrNotExist
+	}
+	a.rev.Add(1)
+	return map[string]int{"files": n}, err
 }
 
 func (a *App) remember(dir string) {

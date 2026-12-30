@@ -1,0 +1,394 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/binary"
+	"errors"
+	"hash/crc32"
+	"image"
+	"image/color"
+	"image/jpeg"
+	"image/png"
+	"io/fs"
+	"math/rand/v2"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+)
+
+// photo is a noisy page, large enough for WebP to win over PNG.
+func photo(seed int) string {
+	m := image.NewRGBA(image.Rect(0, 0, 60, 90))
+	r := rand.New(rand.NewPCG(1, uint64(seed)))
+	for i := range m.Pix {
+		m.Pix[i] = uint8(i/200 + r.IntN(12))
+		if i%4 == 3 {
+			m.Pix[i] = 255
+		}
+	}
+	var b bytes.Buffer
+	png.Encode(&b, m)
+	return b.String()
+}
+
+func names(t *testing.T, p string) []string {
+	t.Helper()
+	ar, err := openArchive(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ar.Close()
+	var out []string
+	for _, e := range ar.entries {
+		out = append(out, e.name)
+	}
+	return out
+}
+
+func read(t *testing.T, p string) string {
+	t.Helper()
+	b, err := os.ReadFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+// startLanes runs the queue until the test ends or stop is called.
+func startLanes(t *testing.T, a *App) (stop func()) {
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { a.work(ctx, "user"); close(done) }()
+	stop = func() { cancel(); <-done }
+	t.Cleanup(stop)
+	return stop
+}
+
+func runNow(t *testing.T, a *App, kind string, p Params, paths ...string) []item {
+	t.Helper()
+	id, err := a.addJob(kind, "", paths, p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return waitJob(t, a, id)
+}
+
+func waitJob(t *testing.T, a *App, id int64) []item {
+	t.Helper()
+	for range 1000 {
+		j, err := a.jobs(`id = ?`, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if j[0].State == "done" {
+			items, err := a.items(`job = ? ORDER BY n`, id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return items
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatal("the job never finished")
+	return nil
+}
+
+func TestOperations(t *testing.T) {
+	root := t.TempDir()
+	a := testApp(t, root)
+	p := filepath.Join(root, "Pluto", "Pluto - 0001.cbz")
+	book := map[string]string{"ComicInfo.xml": "<ComicInfo/>", "credits.txt": "x", "3.webp": "RIFFnothing"}
+	for i, n := range []string{"1.png", "2.png", "4.png", "5.png"} {
+		book[n] = photo(i)
+	}
+	writeCBZ(t, p, book)
+	original := read(t, p)
+	mustScan(t, a)
+	startLanes(t, a)
+
+	if r := runNow(t, a, "validate", Params{}, p); r[0].state != "error" || len(r[0].Problems) != 1 || r[0].Problems[0].Page != 3 || r[0].Problems[0].Error != "notimage" {
+		t.Errorf("validate: %+v", r)
+	}
+	if r := runNow(t, a, "validate", Params{}, p); r[0].Note != "checked" || r[0].state != "error" {
+		t.Errorf("an unchanged file is not read again: %+v", r)
+	}
+	r := runNow(t, a, "webp", Params{KeepInfo: true}, filepath.Join(root, "Pluto"))
+	if r[0].state != "ok" || r[0].Changed != 4 || r[0].After >= r[0].Before {
+		t.Fatalf("webp: %+v", r)
+	}
+	want := []string{"page_0001.webp", "page_0002.webp", "page_0003.webp", "page_0004.webp", "page_0005.webp", "ComicInfo.xml"}
+	if got := names(t, p); !slices.Equal(got, want) {
+		t.Errorf("webp: %v", got)
+	}
+	if r := runNow(t, a, "webp", Params{}, p); r[0].state != "skipped" || r[0].Note != "already" {
+		t.Errorf("webp again: %+v", r)
+	}
+	if r := runNow(t, a, "comicinfo", Params{}, p); r[0].state != "ok" || len(names(t, p)) != 5 {
+		t.Errorf("comicinfo: %+v %v", r, names(t, p))
+	}
+	if r := runNow(t, a, "delete", Params{Pages: "1, ultime 2", KeepNames: true}, p); r[0].Changed != 3 ||
+		!slices.Equal(names(t, p), []string{"page_002.webp", "page_003.webp"}) {
+		t.Errorf("delete: %+v %v", r, names(t, p))
+	}
+	if r := runNow(t, a, "delete", Params{Pages: "1-9"}, p); r[0].state != "error" || r[0].Note != "allpages" {
+		t.Errorf("delete everything: %+v", r)
+	}
+
+	// Three rewrites, three originals: undoing them all gives the first one.
+	g, err := a.trashGroups()
+	if err != nil || len(g) != 3 {
+		t.Fatalf("trash: %+v %v", g, err)
+	}
+	if n, err := a.restore(`1`); n != 3 || err != nil {
+		t.Errorf("restore: %d %v", n, err)
+	}
+	if read(t, p) != original {
+		t.Error("the original did not come back")
+	}
+	if _, err := a.purge(`1`); err != nil {
+		t.Error(err)
+	}
+	if _, err := os.Stat(filepath.Join(root, trashName)); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("an empty trash leaves its folder behind: %v", err)
+	}
+	if r := runNow(t, a, "comicinfo", Params{Permanent: true}, p); r[0].state != "ok" {
+		t.Errorf("comicinfo: %+v", r)
+	}
+	if g, _ := a.trashGroups(); len(g) != 0 {
+		t.Errorf("deleted for good, yet in the trash: %+v", g)
+	}
+}
+
+func TestSafeReplacement(t *testing.T) {
+	root := t.TempDir()
+	a := testApp(t, root)
+	p := filepath.Join(root, "S", "S - 0001.cbz")
+	reset := func() {
+		writeCBZ(t, p, map[string]string{"1.gif": gifPage})
+		a.db.Exec(`DELETE FROM trash`)
+		os.RemoveAll(filepath.Join(root, trashName))
+	}
+	reset()
+	original := read(t, p)
+
+	if err := a.replace(1, "x", p, "stale", []byte("new"), false); !errors.Is(err, errChanged) || read(t, p) != original {
+		t.Errorf("a file changed meanwhile must stay: %v", err)
+	}
+
+	st, _ := os.Stat(p)
+	// The server dies at each point between moving the original and the end.
+	for name, crash := range map[string]struct {
+		left string // what is found in the original place
+		want string
+	}{
+		"nothing written": {"", original},
+		"half written":    {"ne", original},
+		"all written":     {"new", "new"},
+	} {
+		reset()
+		hash := "11507a0e2f5e69d5dfa40a62a1bd7b6ee57e6bcd85c67c9b8431b36fff21c437" // of "new"
+		if _, _, err := a.stash(1, "x", p, st, hash); err != nil {
+			t.Fatal(err)
+		}
+		if crash.left != "" {
+			os.WriteFile(p, []byte(crash.left), 0o644)
+		}
+		if err := a.recover(); err != nil {
+			t.Fatal(err)
+		}
+		if got := read(t, p); got != crash.want {
+			t.Errorf("%s: found %d bytes", name, len(got))
+		}
+		var open int
+		if a.db.QueryRow(`SELECT COUNT(*) FROM trash WHERE done = 0`).Scan(&open); open != 0 {
+			t.Errorf("%s: left unsettled", name)
+		}
+	}
+
+	reset()
+	if _, err := a.db.Exec(`INSERT INTO trash (batch, reason, path, stored, size, time, hash) VALUES (1, '', ?, '/unmounted/x/y/z', 1, 1, 'ab')`, "/unmounted/z"); err != nil {
+		t.Fatal(err)
+	}
+	a.recover()
+	a.purge(`1`)
+	var rows int
+	if a.db.QueryRow(`SELECT COUNT(*) FROM trash`).Scan(&rows); rows != 1 {
+		t.Error("a disk that is not mounted must not lose its trash")
+	}
+}
+
+func TestQueue(t *testing.T) {
+	root := t.TempDir()
+	a := testApp(t, root)
+	var files []string
+	for _, n := range []string{"1", "2", "3", "4", "5", "6"} {
+		p := filepath.Join(root, "S", "S - 000"+n+".cbz")
+		writeCBZ(t, p, map[string]string{"1.gif": gifPage})
+		files = append(files, p)
+	}
+	started, release := make(chan string, 10), make(chan struct{})
+	operations["test"] = operation{func(t *task, p string) (Result, error) {
+		started <- filepath.Base(p)
+		select {
+		case <-t.ctx.Done():
+			return Result{}, t.ctx.Err()
+		case <-release:
+		}
+		if strings.Contains(p, "0003") {
+			panic("malformed")
+		}
+		return Result{Before: 10, After: 4}, nil
+	}, isCBZ, 1}
+	defer delete(operations, "test")
+
+	first, err := a.addJob("test", "", files, Params{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, _ := a.addJob("test", "", files[:1], Params{})
+	third, _ := a.addJob("test", "", files[1:2], Params{})
+	stop := startLanes(t, a)
+	<-started
+	release <- struct{}{}
+	<-started // the second file is under way when the server stops
+	stop()
+	if j, _ := a.jobs(`id = ?`, first); j[0].State != "running" || j[0].Counts.OK != 1 {
+		t.Fatalf("after a stop: %+v", j[0])
+	}
+	startLanes(t, a)
+	if n := <-started; n != "S - 0002.cbz" {
+		t.Errorf("resumed at %s", n)
+	}
+	if err := a.control(first, "pause"); err != nil {
+		t.Fatal(err)
+	}
+	if n := <-started; n != "S - 0001.cbz" {
+		t.Errorf("while the first is paused the second runs, not %s", n)
+	}
+	if err := a.control(first, "resume"); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.control(third, "first"); err != nil {
+		t.Fatal(err)
+	}
+	release <- struct{}{}
+	if n := <-started; n != "S - 0002.cbz" {
+		t.Errorf("third job goes first, not %s", n)
+	}
+	close(release)
+	waitJob(t, a, second)
+	waitJob(t, a, first)
+	j, _ := a.jobs(`id = ?`, first)
+	if c := j[0].Counts; c != (Counts{Total: 6, OK: 5, Errors: 1, Before: 50, After: 20}) {
+		t.Errorf("counts: %+v", c)
+	}
+}
+
+func TestParsePages(t *testing.T) {
+	for text, want := range map[string][]int{
+		"1, 4, 7-10, 15": {1, 4, 7, 8, 9, 10}, "last": {10}, "ultime 2": {9, 10}, "2 - 3;last 1": {2, 3, 10}, "99": {},
+	} {
+		m, err := parsePages(text, 10)
+		if got := sortedKeys(m); err != nil || !slices.Equal(got, want) {
+			t.Errorf("%q: %v %v", text, got, err)
+		}
+	}
+	for _, text := range []string{"", ",", "x", "0", "5-2", "last x", "1-2-3", "-3"} {
+		if _, err := parsePages(text, 10); err == nil {
+			t.Errorf("%q must be refused", text)
+		}
+	}
+}
+
+func TestRotated(t *testing.T) {
+	var b bytes.Buffer
+	jpeg.Encode(&b, image.NewGray(image.Rect(0, 0, 8, 8)), nil)
+	exif := "\xff\xe1\x00\x22Exif\x00\x00MM\x00\x2a\x00\x00\x00\x08\x00\x01\x01\x12\x00\x03\x00\x00\x00\x01\x00\x06\x00\x00\x00\x00\x00\x00"
+	turned := append([]byte("\xff\xd8"+exif), b.Bytes()[2:]...)
+	if rotated(b.Bytes()) || !rotated(turned) {
+		t.Error("EXIF orientation not recognised")
+	}
+	if _, err := encodeWebP(turned, 75); !errors.Is(err, errKeep) {
+		t.Errorf("a turned page must be kept: %v", err)
+	}
+}
+
+// writeRAR makes a RAR 4 archive with stored files, since no free tool can.
+func writeRAR(t *testing.T, p string, files [][2]string) {
+	t.Helper()
+	b := []byte("Rar!\x1a\x07\x00")
+	block := func(kind byte, flags uint16, body, data []byte) {
+		h := binary.LittleEndian.AppendUint16([]byte{kind}, flags)
+		h = binary.LittleEndian.AppendUint16(h, uint16(7+len(body)))
+		h = append(h, body...)
+		b = binary.LittleEndian.AppendUint16(b, uint16(crc32.ChecksumIEEE(h)))
+		b = append(append(b, h...), data...)
+	}
+	block(0x73, 0, make([]byte, 6), nil)
+	for _, f := range files {
+		le := binary.LittleEndian
+		h := le.AppendUint32(nil, uint32(len(f[1])))
+		h = le.AppendUint32(h, uint32(len(f[1])))
+		h = append(h, 3)
+		h = le.AppendUint32(h, crc32.ChecksumIEEE([]byte(f[1])))
+		h = le.AppendUint32(h, 0x58210000)
+		h = append(h, 20, 0x30)
+		h = le.AppendUint16(h, uint16(len(f[0])))
+		h = le.AppendUint32(h, 0o100644)
+		block(0x74, 0x8000, append(h, f[0]...), []byte(f[1]))
+	}
+	block(0x7b, 0x4000, nil, nil)
+	os.MkdirAll(filepath.Dir(p), 0o755)
+	if err := os.WriteFile(p, b, 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestCBR(t *testing.T) {
+	root := t.TempDir()
+	a := testApp(t, root)
+	p := filepath.Join(root, "S", "S - 0001.cbr")
+	writeRAR(t, p, [][2]string{{"b.png", photo(2)}, {"readme.txt", "x"}, {"a.png", photo(1)}})
+	startLanes(t, a)
+	if jpg, err := a.Thumb(p, coverPage); err != nil || len(jpg) == 0 {
+		t.Errorf("thumbnail: %v", err)
+	}
+	if r := runNow(t, a, "cbr", Params{TrashSource: true}, p); r[0].state != "ok" || r[0].Pages != 2 {
+		t.Fatalf("%+v", r)
+	}
+	target := filepath.Join(root, "S", "S - 0001.cbz")
+	if got := names(t, target); !slices.Equal(got, []string{"page_001.png", "page_002.png"}) {
+		t.Errorf("%v", got)
+	}
+	if b, _ := a.pageBytes(target, 0); string(b) != photo(1) {
+		t.Error("the pages are in the wrong order")
+	}
+	if _, err := os.Stat(p); !errors.Is(err, fs.ErrNotExist) {
+		t.Error("the source should be in the trash")
+	}
+	if n, err := a.restore(`1`); n != 1 || err != nil {
+		t.Errorf("restore: %d %v", n, err)
+	}
+	if r := runNow(t, a, "cbr", Params{}, p); r[0].Note != "exists" || r[0].state != "skipped" {
+		t.Errorf("an existing target is kept: %+v", r)
+	}
+}
+
+func TestLooksLikeCover(t *testing.T) {
+	m := image.NewRGBA(image.Rect(0, 0, 100, 150))
+	fill := func(c color.RGBA) {
+		for i := 0; i < len(m.Pix); i += 4 {
+			m.Pix[i], m.Pix[i+1], m.Pix[i+2], m.Pix[i+3] = c.R, c.G, c.B, 255
+		}
+	}
+	if fill(color.RGBA{200, 40, 30, 255}); !looksLikeCover(m) {
+		t.Error("a red page is a cover")
+	}
+	if fill(color.RGBA{250, 250, 250, 255}); looksLikeCover(m) {
+		t.Error("a white page is not")
+	}
+}

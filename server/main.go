@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"runtime/debug"
+	"sync"
 	"syscall"
 	"time"
 )
@@ -83,7 +84,15 @@ func run(libraries, allow []string, data, listen, password string) error {
 	srv := &http.Server{Handler: newHandler(a, auth), ReadHeaderTimeout: 10 * time.Second}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	go a.every(ctx)
+	if err := a.recover(); err != nil {
+		return err
+	}
+	var busy sync.WaitGroup
+	busy.Go(func() { a.every(ctx) })
+	for lane := range a.wake {
+		busy.Go(func() { a.work(ctx, lane) })
+	}
+	srv.BaseContext = func(net.Listener) context.Context { return ctx } // ends the event streams
 	go func() {
 		<-ctx.Done()
 		c, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -93,6 +102,7 @@ func run(libraries, allow []string, data, listen, password string) error {
 	if err := srv.Serve(ln); !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
+	busy.Wait() // a file being written is finished first
 	return nil
 }
 
@@ -107,7 +117,7 @@ func (a *App) every(ctx context.Context) {
 			scanned = time.Now()
 		}
 		if time.Since(tidied) >= time.Hour {
-			if err := a.pruneThumbs(); err != nil {
+			if err := errors.Join(a.pruneThumbs(), a.recover(), a.tidyTrash(), a.tidyJobs()); err != nil {
 				log.Print(err)
 			}
 			tidied = time.Now()

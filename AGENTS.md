@@ -45,6 +45,9 @@ first start and printed once. For UI work run `npm run dev` next to the server.
 | `archive.go` | CBZ and CBR reading, ZIP building in memory, what is known about each file (`info`) |
 | `images.go` | Decoding, thumbnails, front of a flat jacket, volume-cover heuristic |
 | `files.go` | Writing new files and reading them back |
+| `trash.go` | Replacing, removing, restoring and renaming archives; recovery after a crash |
+| `jobs.go` | Persistent job queue with two lanes (user, night), live events |
+| `ops.go` | Validate, WebP, CBR to CBZ, ComicInfo removal, page deletion |
 | `auth.go` | Password and signed session cookies |
 | `web.go` | HTTP API and the embedded UI |
 | `web/src/` | Svelte UI; every string goes through `i18n.svelte.js` (English and Italian) |
@@ -53,7 +56,12 @@ Decisions:
 
 - **Archives are built and verified in RAM**, never through temporary files.
   The original then moves to the trash and the new file is written.
-- **Trash with 30-day restore** replaces the `_OLD.cbz` backups.
+- **Trash with 30-day restore** replaces the `_OLD.cbz` backups: originals are
+  renamed into `.cbzmanager-trash` on the same disk before the new file is
+  written, and a row stored beforehand lets the next start undo an interrupted
+  write. Every change to an existing file goes through `replace` or `discard`.
+- **Job items are independent and stored one by one**, so a job goes on after a
+  restart and one bad file never stops the others.
 - **Unattended jobs only analyse and suggest**; changing a file always takes a
   user action.
 - **Home network or VPN only**, plain HTTP behind one password.

@@ -1,4 +1,5 @@
 <script>
+  import { untrack } from 'svelte'
   import { api, app, ask, attempt, base, go, link, live, url } from './app.svelte.js'
   import Header from './Header.svelte'
   import Icon from './Icon.svelte'
@@ -29,7 +30,8 @@
     }
   }
   $effect(() => {
-    if (folder?.path !== path) { folder = null; panel = ''; sel.clear() }
+    // Its own answer must not start it again.
+    if (untrack(() => folder)?.path !== path) { folder = null; panel = ''; sel.clear() }
     live.changes
     load(path)
   })

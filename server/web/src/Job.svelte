@@ -1,4 +1,5 @@
 <script>
+  import { untrack } from 'svelte'
   import { api, app, attempt, base, go, link, live, toast } from './app.svelte.js'
   import Header from './Header.svelte'
   import Icon from './Icon.svelte'
@@ -15,7 +16,7 @@
   }
   $effect(() => {
     id; rev
-    const timer = setTimeout(load, data ? 700 : 0) // a busy job changes all the time
+    const timer = setTimeout(load, untrack(() => data) ? 700 : 0) // a busy job changes all the time
     return () => clearTimeout(timer)
   })
 

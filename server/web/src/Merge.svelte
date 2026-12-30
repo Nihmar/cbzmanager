@@ -1,4 +1,5 @@
 <script>
+  import { untrack } from 'svelte'
   import { api, app, attempt, base, go, link, live, stem, toast, url } from './app.svelte.js'
   import Header from './Header.svelte'
   import Icon from './Icon.svelte'
@@ -34,7 +35,7 @@
         error = ''
         if (!series) series = plan.series
       } catch (e) { error = e.message }
-    }, plan ? 200 : 0)
+    }, untrack(() => plan) ? 200 : 0) // its own answer must not start it again
     return () => clearTimeout(timer)
   })
   // Looking at every first page takes a while on a large series.

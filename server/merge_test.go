@@ -413,7 +413,7 @@ func TestMergeFailures(t *testing.T) {
 			t.Fatal(err)
 		}
 		items := waitJob(t, a, id)
-		if items[1].state != "error" || items[1].Note != "S - 0004.cbz: "+want && items[1].Note != want || items[0].Note != "undone" {
+		if items[1].state != "error" || items[1].Note != "S - 0004.cbz: "+want || items[0].Note != "undone" {
 			t.Errorf("%s: %+v", want, items)
 		}
 		if n, high := volumesOf(func() []string { l, _ := archiveNames(dir); return l }(), "S"); n != 0 {

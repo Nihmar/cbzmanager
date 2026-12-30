@@ -225,7 +225,7 @@ func mergeVolume(t *task, target string) (Result, error) {
 	for i, p := range v.Chapters {
 		s, err := openSource(p)
 		if err != nil {
-			return res, fmt.Errorf("%s: %w", filepath.Base(p), err)
+			return res, userError(filepath.Base(p) + ": " + codeOf(err)) // say which one
 		}
 		open = append(open, s)
 		if s.etag != v.Etags[i] {
@@ -233,7 +233,7 @@ func mergeVolume(t *task, target string) (Result, error) {
 		}
 		own := s.pages()
 		if len(own) == 0 {
-			return res, fmt.Errorf("%s: %w", filepath.Base(p), userError("noimages"))
+			return res, userError(filepath.Base(p) + ": noimages")
 		}
 		pages = append(pages, own...)
 		size += s.size

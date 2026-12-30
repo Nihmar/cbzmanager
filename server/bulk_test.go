@@ -82,7 +82,7 @@ func TestBulkMerge(t *testing.T) {
 	}
 	v := send("trash", row{covered, got["covered"].Mark, []int{2, 3}}, row{covered, got["covered"].Mark, []int{2, 3}},
 		row{stale, got["Stale"].Mark, []int{7}}, row{plain, got["Plain"].Mark, []int{7, 9}}, row{going, got["Going"].Mark, nil})
-	if s := fmt.Sprint(v["queued"], v["failed"]); s != "1 [map[error:changed name:covered] map[error:changed name:Stale] map[error:badrequest name:Plain] map[error:fewchapters name:Going]]" {
+	if s := fmt.Sprint(v["queued"], v["failed"]); s != "1 [map[error:merging name:covered] map[error:changed name:Stale] map[error:badrequest name:Plain] map[error:fewchapters name:Going]]" {
 		t.Error(s)
 	}
 	if _, there := rows()["covered"]; there {

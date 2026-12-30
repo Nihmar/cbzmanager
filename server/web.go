@@ -167,8 +167,19 @@ func (a *App) routes(api *http.ServeMux, auth *Auth) {
 		if !inLibrary && len(files) > 0 {
 			a.remember(p)
 		}
+		up := filepath.Dir(p) // the folder to go back to, "" for the library
+		if !inLibrary || slices.Contains(a.Settings().Libraries, up) {
+			up = ""
+		}
 		direction, err := a.direction(a.seriesDir(filepath.Join(p, "x")))
-		return map[string]any{"name": filepath.Base(p), "path": p, "files": files, "dirs": dirs, "inLibrary": inLibrary, "direction": direction}, err
+		return map[string]any{"name": filepath.Base(p), "up": up, "path": p, "files": files, "dirs": dirs, "inLibrary": inLibrary, "direction": direction}, err
+	}))
+	api.HandleFunc("DELETE /api/folder", reply(func(r *http.Request) (any, error) {
+		p, err := a.queryPath(r)
+		if err != nil {
+			return nil, err
+		}
+		return nil, a.discardFolder(p)
 	}))
 	api.HandleFunc("GET /api/browse", reply(func(r *http.Request) (any, error) { return a.browse(r.URL.Query().Get("path")) }))
 	api.HandleFunc("GET /api/archive", reply(func(r *http.Request) (any, error) {
@@ -270,7 +281,11 @@ func (a *App) routes(api *http.ServeMux, auth *Auth) {
 		if err != nil {
 			return nil, err
 		}
-		p, err = a.rename(p, in.Name)
+		if st, e := os.Stat(p); e == nil && st.IsDir() {
+			p, err = a.renameFolder(p, in.Name)
+		} else {
+			p, err = a.rename(p, in.Name)
+		}
 		return map[string]string{"path": p}, err
 	}))
 	api.HandleFunc("POST /api/names", reply(a.previewNames))

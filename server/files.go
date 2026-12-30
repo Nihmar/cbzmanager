@@ -11,9 +11,12 @@ import (
 )
 
 // checkName accepts the name of an archive typed or uploaded by the user.
+func badName(name string) bool {
+	return name != filepath.Base(name) || strings.HasPrefix(name, ".") || strings.ContainsAny(name, "/\\\x00")
+}
+
 func checkName(name string) error {
-	if name != filepath.Base(name) || strings.HasPrefix(name, ".") || strings.ContainsAny(name, "/\\\x00") ||
-		!isArchive(name) || strings.TrimSuffix(name, filepath.Ext(name)) == "" {
+	if badName(name) || !isArchive(name) || strings.TrimSuffix(name, filepath.Ext(name)) == "" {
 		return userError("badname")
 	}
 	return nil

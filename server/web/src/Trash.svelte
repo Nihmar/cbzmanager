@@ -17,9 +17,9 @@
   let total = $derived((data?.groups ?? []).reduce((n, g) => n + g.size, 0))
   const daysLeft = (g) => Math.max(0, Math.ceil(data.days - (Date.now() / 1000 - g.time) / 86400))
 
-  async function restore(which) {
+  async function restore(which, name) {
     const r = await attempt(() => api('POST', 'trash/restore', which))
-    if (r) toast(`${t('restored')}: ${count(r.files, 'file', 'files')}`)
+    if (r) toast(`${t('restored')}: ${name ?? count(r.files, 'file', 'files')}`)
     open = null
     load()
   }
@@ -71,7 +71,7 @@
               <td class="num">{size(g.size)}</td>
               <td class="muted">{data.days ? count(daysLeft(g), 'day', 'days') : t('forever')}</td>
               <td><div class="row">
-                <button onclick={() => restore({ batch: g.batch })}>{t('restore')}</button>
+                <button onclick={() => restore({ batch: g.batch }, g.reason === 'folder' ? base(g.path) : undefined)}>{t('restore')}</button>
                 <button class="icon plain" onclick={() => purge({ batch: g.batch }, 'deleteForGood')} aria-label={t('deleteForGood')} title={t('deleteForGood')}><Icon name="x" /></button>
               </div></td>
             </tr>

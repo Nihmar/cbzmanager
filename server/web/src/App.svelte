@@ -21,7 +21,7 @@
 
   const pages = { library: Library, folder: Folder, archive: Archive, comicinfo: ComicInfo, folders: Folders, jobs: Jobs, job: Job, merge: Merge, mergeall: MergeAll, health: Health, trash: Trash, settings: Settings }
   const nav = [['library', 'lib'], ['folders', 'folder'], ['jobs', 'job'], ['health', 'heart'], ['trash', 'trash'], ['settings', 'gear']]
-  const counts = $derived({ jobs: live.active.length, health: live.bad })
+  const counts = $derived({ jobs: live.active.filter((j) => j.state !== 'paused').length, health: live.bad })
 
   let Page = $derived(pages[app.route.name] ?? Library)
   let active = $derived(app.route.from ?? (nav.some(([n]) => n === app.route.name) ? app.route.name : ({ job: 'jobs', mergeall: 'health' })[app.route.name] ?? 'library'))
@@ -51,7 +51,7 @@
       {#each nav as [name, icon] (name)}
         <a href={link(name)} aria-current={active === name ? 'page' : undefined} title={t(name)}>
           <Icon name={icon} size={19} /> <span class="grow label">{t(name)}</span>
-          {#if counts[name]}<span class={['count', { bad: name === 'health' }]}>{num(counts[name])}</span>{/if}
+          {#if counts[name]}<span class={['count', name]} title={name === 'jobs' ? `${num(counts[name])} ${t('underway')}` : undefined}>{num(counts[name])}</span>{/if}
         </a>
       {/each}
       {#if j}
@@ -80,7 +80,9 @@
   nav a[aria-current] { background: var(--accent); color: var(--on-accent); font-weight: 700; }
   nav .brand { gap: 10px; padding: 2px 8px 16px; font-size: 16px; font-weight: 700; background: none; }
   .count { padding: 0 7px; border-radius: 10px; background: var(--raised); color: var(--text); font-size: 12px; }
-  .count.bad { background: var(--error); color: var(--on-error); }
+  .count.jobs { background: var(--accent); color: var(--on-accent); font-weight: 700; }
+  nav a[aria-current] .count.jobs { background: var(--on-accent); color: var(--accent); }
+  .count.health { background: var(--error); color: var(--on-error); }
   nav .job { margin-top: auto; flex-direction: column; align-items: stretch; gap: 6px; padding: 10px 12px; background: var(--raised); }
   .job span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .version { margin: auto 0 0; padding: 6px 12px 0; }

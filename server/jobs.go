@@ -770,7 +770,7 @@ func (a *App) status() (any, error) {
 		return nil, err
 	}
 	for _, j := range slices.Concat(active, recent) {
-		j.Params.Names = nil // hundreds of them, twice a second
+		j.Params.Names, j.Params.Merge = nil, nil // hundreds of files, twice a second
 	}
 	var bad int
 	err = a.db.QueryRow(`SELECT COUNT(*) FROM info WHERE problems <> '[]' AND path IN (SELECT path FROM files)`).Scan(&bad)

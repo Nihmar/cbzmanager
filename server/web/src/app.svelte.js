@@ -27,6 +27,26 @@ export async function startJob(kind, paths, params = {}, lane = 'user') {
   return r
 }
 
+// What can be done to a whole folder of the library. after gets the new path,
+// or nothing when the folder is gone.
+export const folderActions = (path, after) => [
+  {
+    label: 'renameFolder', icon: 'edit', line: true,
+    run: async () => {
+      const name = (await ask({ title: 'renameFolder', input: base(path), label: 'newName', ok: 'rename' }))?.trim()
+      const r = name && name !== base(path) && (await attempt(() => api('POST', 'rename', {}, { path, name })))
+      if (r) after(r.path)
+    },
+  },
+  {
+    label: 'trashFolder', icon: 'trash', danger: true,
+    run: async () => {
+      if (!(await ask({ title: 'trashFolderAsk', text: `“${base(path)}”: ${t('trashFolderText')} ${t('recoverable')}`, ok: 'moveToTrash' }))) return
+      if (await attempt(() => api('DELETE', 'folder', { path }), t('moved'))) after()
+    },
+  },
+]
+
 function parse() {
   const [name, query] = location.hash.replace(/^#\/?/, '').split('?')
   return { name: name || 'library', ...Object.fromEntries(new URLSearchParams(query)) }

@@ -24,7 +24,7 @@ import (
 func TestEveryAddressIsGuarded(t *testing.T) {
 	a, root := testLibrary(t)
 	c := newClient(t, a)
-	paths := []string{"GET folder", "GET browse", "GET archive", "GET page", "GET download", "GET merge", "GET merge/covers",
+	paths := []string{"GET folder", "DELETE folder", "GET browse", "GET archive", "GET page", "GET download", "GET merge", "GET merge/covers",
 		"GET webp", "GET edit", "PUT edit", "DELETE edit", "POST edit/save", "POST edit/page", "POST edit/add", "POST edit/fetch",
 		"GET edit/picture", "GET comicinfo", "PUT reading", "PUT direction", "GET sizes"}
 	bodies := map[string]string{"POST libraries": `{"path":"/etc"}`, "POST jobs": `{"kind":"validate","paths":["/etc"]}`,
@@ -334,6 +334,22 @@ func TestMergeEndpoints(t *testing.T) {
 	start(400, two, `"sizes":[3]`)
 	start(400, two, `"sizes":[]`)
 	start(400, two, `"sizes":[0,2]`)
+
+	// One merge of a series at a time, and the pages know about it.
+	first := start(200, two, `"sizes":[2],"sources":"keep"`)["id"]
+	if v := start(400, `"S - 0003.cbz"`, `"sizes":[1]`); v["error"] != "merging" {
+		t.Errorf("%v", v)
+	}
+	if v := preview(); v["job"] != first {
+		t.Errorf("%v instead of %v", v["job"], first)
+	}
+	if v := c.do("GET", "status", nil, "", 200)["active"].([]any)[0].(map[string]any); v["params"].(map[string]any)["merge"] != nil || v["label"] != "S" {
+		t.Errorf("%v", v)
+	}
+	c.do("POST", "job", with("id", fmt.Sprint(first), "do", "cancel"), "", 204)
+	if v := preview(); v["job"] != 0.0 {
+		t.Errorf("%v", v["job"])
+	}
 	startLanes(t, a)
 	run := func(chapters, more string) string {
 		id := int64(start(200, chapters, more)["id"].(float64))

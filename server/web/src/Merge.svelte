@@ -1,6 +1,6 @@
 <script>
   import { untrack } from 'svelte'
-  import { api, app, attempt, base, go, link, live, stem, toast, url } from './app.svelte.js'
+  import { api, app, attempt, base, link, live, stem, toast, url } from './app.svelte.js'
   import Header from './Header.svelte'
   import Icon from './Icon.svelte'
   import { count, num, t } from './i18n.svelte.js'
@@ -20,6 +20,9 @@
   let force = $state(false)
   let list = $state.raw([]) // sizes of the volumes in custom mode
   let undo = $state.raw([])
+  let started = $state.raw({}) // series -> the merge started here
+  let before = null // what the merge began from
+  let merges = $derived(live.active.filter((j) => j.kind === 'merge').map((j) => j.id).join())
   let o = $state({ info: false, sources: 'trash', cores: 0, ...saved })
 
   $effect(() => {
@@ -27,20 +30,33 @@
     api('GET', 'folder', { path }).then((f) => { files = Object.fromEntries(f.files.map((x) => [x.name, x])) }, (e) => (error = e.message))
   })
   $effect(() => {
-    live.changes
+    live.changes; merges
     const q = { path, series, per: per || 0, force, from: from === '' ? '' : from, to: to === '' ? '' : to }
     const timer = setTimeout(async () => {
       try {
-        plan = await api('GET', 'merge', q)
+        const next = await api('GET', 'merge', q)
+        // The chapters leave one by one: what was asked for stays in view.
+        plan = next.job && plan?.series === next.series ? { ...plan, job: next.job } : next
+        if (before !== null && !next.job && stateOf(next) !== before) { // merged: the old division is of no use
+          before = null
+          list = undo = []
+          custom = false
+          from = to = ''
+        }
         error = ''
         if (!series) series = plan.series
       } catch (e) { error = e.message }
     }, untrack(() => plan) ? 200 : 0) // its own answer must not start it again
     return () => clearTimeout(timer)
   })
+  const stateOf = (p) => `${p.series} ${p.next} ${p.chapters.map((c) => c.name)}`
+  let now = $derived(plan ? stateOf(plan) : '')
+  let busy = $derived(!!plan?.job)
   // Looking at every first page takes a while on a large series.
   $effect(() => {
     const s = series, p = path
+    now
+    if (busy) return
     covers = null
     if (s) api('GET', 'merge/covers', { path: p, series: s }).then((c) => { if (s === series && p === path) covers = c }, () => {})
   })
@@ -91,8 +107,16 @@
     localStorage.merge = JSON.stringify({ ...o, sources: o.sources === 'delete' ? 'trash' : o.sources })
     const used = volumes.flatMap((v) => v.list.map((c) => c.name))
     const r = await attempt(() => api('POST', 'merge', {}, { dir: path, series, chapters: used, sizes: volumes.map((v) => v.list.length), ...o }))
-    if (r) { toast(t('queued')); go('job', { id: r.id }) }
+    if (!r) return
+    before = now
+    started = { ...started, [series]: r.id }
+    plan = { ...plan, job: r.id }
+    toast(t('queued'))
   }
+  let job = $derived.by(() => {
+    const id = plan?.job || started[plan?.series]
+    return id && [...live.active, ...live.recent].find((j) => j.id === id)
+  })
 </script>
 
 <Header title={t('mergeTitle')} sub={plan && `${series} · ${t('mergeSub')}`} crumbs={[[t('library'), link('library')], [base(path), link('folder', { path })]]} />
@@ -109,6 +133,18 @@
     </a>
   </li>
 {/snippet}
+
+{#if job}
+  <div class="job row wrap" role="status">
+    {#if busy || !['done', 'cancelled'].includes(job.state)}
+      <strong>{t('merging')}</strong>
+      <progress class="grow" max={job.counts.total} value={job.counts.ok + job.counts.skipped + job.counts.errors} aria-label={t('merging')}></progress>
+      <span class="small">{num(job.counts.ok)} {t('of')} {count(job.counts.total, 'volume', 'volumes')}</span>
+    {:else if job.state === 'done' && !job.counts.errors}<strong class="grow">{t('merged')}: {count(job.counts.ok, 'volume', 'volumes')}</strong>
+    {:else}<strong class="grow error">{t(job.state === 'done' ? 'mergeFailed' : 'mergeStopped')}</strong>{/if}
+    <a class="button" href={link('job', { id: job.id })}>{t('details')}</a>
+  </div>
+{/if}
 
 {#if error}<p class="body error" role="alert">{error}</p>
 {:else if !plan}<p class="body muted">{t('loading')}</p>
@@ -168,13 +204,15 @@
       </label>
       <p class="muted small">{t('afterCheck')}</p>
       {#if damaged.length}<p class="error small"><Icon name="warn" /> {num(damaged.length)} {t('damagedInside')} {damaged.slice(0, 8).map((c) => c.number).join(', ')}</p>{/if}
-      <button class={o.sources === 'delete' ? 'danger' : 'primary'} disabled={!volumes.length}>{t('create')} {count(volumes.length, 'volume', 'volumes')}</button>
+      <button class={o.sources === 'delete' ? 'danger' : 'primary'} disabled={busy || !volumes.length}>{t('create')} {count(volumes.length, 'volume', 'volumes')}</button>
       {#if !volumes.length}<p class="muted small">{t('err_fewchapters')}</p>{/if}
     </form>
   </div>
 {/if}
 
 <style>
+  .job { gap: 14px; padding: 12px 24px; background: var(--panel); border-bottom: 1px solid var(--line); }
+  progress { min-width: 120px; height: 6px; }
   .split { display: flex; align-items: flex-start; }
   section { margin-bottom: 26px; }
   .head { margin-bottom: 10px; gap: 14px; }

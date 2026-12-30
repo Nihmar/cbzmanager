@@ -366,6 +366,15 @@ func suggest(covers []bool) (sizes []int) {
 	return append(sizes, len(covers)-from)
 }
 
+// usualSize is perVolume, or the number in the settings for a series that has
+// no volumes yet.
+func (a *App) usualSize(names []string, series string) float64 {
+	if count, _ := volumesOf(names, series); count == 0 {
+		return float64(a.Settings().PerVolume)
+	}
+	return perVolume(names, series)
+}
+
 // mergePreview answers with everything the merge page shows.
 func (a *App) mergePreview(r *http.Request) (any, error) {
 	dir, err := a.queryPath(r)
@@ -384,7 +393,6 @@ func (a *App) mergePreview(r *http.Request) (any, error) {
 	}
 	chapters := collectChapters(names, series)
 	count, highest := volumesOf(names, series)
-	auto := perVolume(names, series)
 	o := MergeOptions{Force: q.Get("force") == "true", From: 0, To: math.MaxInt}
 	o.Per, _ = strconv.ParseFloat(q.Get("per"), 64)
 	if n, err := strconv.Atoi(q.Get("from")); err == nil {
@@ -394,10 +402,7 @@ func (a *App) mergePreview(r *http.Request) (any, error) {
 		o.To = n
 	}
 	if o.Per < 1 {
-		o.Per = auto
-		if count == 0 {
-			o.Per = float64(a.Settings().PerVolume)
-		}
+		o.Per = a.usualSize(names, series)
 	}
 	return map[string]any{
 		"all": all, "series": series, "chapters": chapters, "volumes": count, "next": highest + 1,

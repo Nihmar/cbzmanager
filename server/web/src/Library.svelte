@@ -108,6 +108,7 @@
     {#each Object.keys(filters) as f (f)}
       <button class="filter" aria-pressed={filter === f} onclick={() => (filter = f)}>{t(f)} {num(data.series.filter(filters[f]).length)}</button>
     {/each}
+    {#if filter === 'merge'}<a class="button" href={link('mergeall')}><Icon name="merge" /> {t('mergeAll')}</a>{/if}
     <select class="sort" bind:value={sort} aria-label={t('sort')}>
       {#each Object.keys(sorts) as s (s)}<option value={s}>{t(s)}</option>{/each}
     </select>

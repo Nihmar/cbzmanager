@@ -56,6 +56,7 @@
       {/each}
       <span class="grow"></span>
       {#if tab === 'backup' && rows.length > 1}<button onclick={() => trash(rows.map((r) => r.path))}><Icon name="trash" /> {t('moveAll')}</button>{/if}
+      {#if tab === 'merge' && rows.length}<a class="button" href={link('mergeall')}><Icon name="merge" /> {t('mergeAll')}</a>{/if}
       {#if tab === 'cbr' && rows.length}<button onclick={() => startJob('cbr', rows.map((r) => r.path), { keepInfo: true })}>{t('cbrTitle')}</button>{/if}
     </div>
     {#if tab === 'gaps' || tab === 'copies'}

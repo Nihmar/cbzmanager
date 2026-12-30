@@ -71,43 +71,51 @@ func (a *App) nightly(now time.Time) error {
 	if err != nil || skip {
 		return err
 	}
-	queue := func(kind, query string, p Params, args ...any) error {
-		rows, err := a.db.Query(query, args...)
-		if err != nil {
-			return err
-		}
-		defer rows.Close()
-		var items []string
-		for rows.Next() {
-			var p string
-			if err := rows.Scan(&p); err != nil {
-				return err
-			}
-			items = append(items, p)
-		}
-		if err := rows.Err(); err != nil || len(items) == 0 {
-			return err
-		}
-		rows.Close()
-		_, err = a.enqueue(kind, "night", labelOf(items), items, p)
-		return err
-	}
 	if s.NightCovers {
-		// ponytail: the number of chapters stands for their contents
-		if err := queue("covers", `SELECT series FROM files GROUP BY series HAVING SUM(kind = 'chapter') >= ?
-			AND SUM(kind = 'chapter') <> ifnull((SELECT chapters FROM suggestions s WHERE s.series = files.series), -1)
-			ORDER BY series`, Params{}, s.PerVolume); err != nil {
+		if _, err := a.queueCovers("night"); err != nil {
 			return err
 		}
 	}
 	if s.NightCheck {
-		if err := queue("validate", `SELECT files.path FROM files LEFT JOIN info USING (path) WHERE ifnull(depth, '') <> 'deep'
+		if _, err := a.queueFound("validate", "night", `SELECT files.path FROM files LEFT JOIN info USING (path) WHERE ifnull(depth, '') <> 'deep'
 			ORDER BY series, kind DESC, number, files.path`, Params{Deep: true}); err != nil {
 			return err
 		}
 	}
 	_, err = a.db.Exec(`INSERT OR REPLACE INTO meta VALUES ('night', ?)`, night)
 	return err
+}
+
+// queueCovers queues the search for covers in the series nobody looked at since
+// their chapters changed, and returns how many they are.
+// ponytail: the number of chapters stands for their contents
+func (a *App) queueCovers(lane string) (int, error) {
+	return a.queueFound("covers", lane, `SELECT series FROM files GROUP BY series HAVING SUM(kind = 'chapter') >= ?
+		AND SUM(kind = 'chapter') <> ifnull((SELECT chapters FROM suggestions s WHERE s.series = files.series), -1)
+		ORDER BY series`, Params{}, a.Settings().PerVolume)
+}
+
+// queueFound queues a job for the paths a query finds, if there are any.
+func (a *App) queueFound(kind, lane, query string, p Params, args ...any) (int, error) {
+	rows, err := a.db.Query(query, args...)
+	if err != nil {
+		return 0, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var p string
+		if err := rows.Scan(&p); err != nil {
+			return 0, err
+		}
+		items = append(items, p)
+	}
+	if err := rows.Err(); err != nil || len(items) == 0 {
+		return 0, err
+	}
+	rows.Close()
+	_, err = a.enqueue(kind, lane, labelOf(items), items, p)
+	return len(items), err
 }
 
 // findCovers looks for the covers of volumes among the chapters of a series.

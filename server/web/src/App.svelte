@@ -15,15 +15,16 @@
   import Reader from './Reader.svelte'
   import Settings from './Settings.svelte'
   import Merge from './Merge.svelte'
+  import MergeAll from './MergeAll.svelte'
   import { applyTheme } from './theme.js'
   import Trash from './Trash.svelte'
 
-  const pages = { library: Library, folder: Folder, archive: Archive, comicinfo: ComicInfo, folders: Folders, jobs: Jobs, job: Job, merge: Merge, health: Health, trash: Trash, settings: Settings }
+  const pages = { library: Library, folder: Folder, archive: Archive, comicinfo: ComicInfo, folders: Folders, jobs: Jobs, job: Job, merge: Merge, mergeall: MergeAll, health: Health, trash: Trash, settings: Settings }
   const nav = [['library', 'lib'], ['folders', 'folder'], ['jobs', 'job'], ['health', 'heart'], ['trash', 'trash'], ['settings', 'gear']]
   const counts = $derived({ jobs: live.active.length, health: live.bad })
 
   let Page = $derived(pages[app.route.name] ?? Library)
-  let active = $derived(app.route.from ?? (nav.some(([n]) => n === app.route.name) ? app.route.name : app.route.name === 'job' ? 'jobs' : 'library'))
+  let active = $derived(app.route.from ?? (nav.some(([n]) => n === app.route.name) ? app.route.name : ({ job: 'jobs', mergeall: 'health' })[app.route.name] ?? 'library'))
 
   $effect(() => {
     document.documentElement.lang = i18n.lang

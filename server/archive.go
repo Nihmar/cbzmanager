@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"image/jpeg"
 	"io"
 	"io/fs"
 	"os"
@@ -321,7 +322,10 @@ func diskError(err error) bool {
 
 // errText turns the common failures into codes the interface can translate.
 func errText(err error) string {
+	var unsupported jpeg.UnsupportedError
 	switch {
+	case errors.As(err, &unsupported):
+		return "unsupported"
 	case errors.Is(err, zip.ErrFormat), errors.Is(err, io.ErrUnexpectedEOF), errors.Is(err, io.EOF):
 		return "truncated"
 	case errors.Is(err, zip.ErrChecksum):

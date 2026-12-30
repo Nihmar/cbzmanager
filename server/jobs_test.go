@@ -470,6 +470,43 @@ func TestParsePages(t *testing.T) {
 	}
 }
 
+func TestCheckImage(t *testing.T) {
+	var b bytes.Buffer
+	jpeg.Encode(&b, image.NewGray(image.Rect(0, 0, 32, 32)), nil)
+	at := bytes.Index(b.Bytes(), []byte("\xff\xc0")) // start of frame
+	patch := func(offset int, v byte) []byte {
+		c := bytes.Clone(b.Bytes())
+		c[at+offset] = v
+		return c
+	}
+	good := photo(1)
+	for name, c := range map[string]struct {
+		data        []byte
+		quick, deep string
+	}{
+		"good":                {[]byte(good), "", ""},
+		"12 bits":             {patch(4, 12), "", ""},
+		"arithmetic coding":   {patch(1, 0xc9), "", ""},
+		"cut":                 {[]byte(good[:len(good)/2]), "", "png: invalid format: not enough pixel data"},
+		"not an image":        {[]byte("hello"), "notimage", "notimage"},
+		"empty":               {nil, "notimage", "notimage"},
+		"a page of a website": {[]byte("\n <!DOCTYPE html><p>404"), "webpage", "webpage"},
+	} {
+		for deep, want := range map[bool]string{false: c.quick, true: c.deep} {
+			got := ""
+			if err := checkImage(c.data, deep); err != nil {
+				got = errText(err)
+			}
+			if got != want {
+				t.Errorf("%s, deep %v: %q instead of %q", name, deep, got, want)
+			}
+		}
+	}
+	if _, err := (Change{Percent: 50}).apply(patch(4, 12), 75); !errors.Is(err, userError("unsupported")) {
+		t.Errorf("editing one: %v", err)
+	}
+}
+
 func TestRotated(t *testing.T) {
 	var b bytes.Buffer
 	jpeg.Encode(&b, image.NewGray(image.Rect(0, 0, 8, 8)), nil)

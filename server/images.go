@@ -27,6 +27,10 @@ var errNoPage = errors.New("no such page")
 // decode reads a page whatever its extension says. The caller holds a core.
 func decode(page []byte) (image.Image, string, error) {
 	cfg, format, err := image.DecodeConfig(bytes.NewReader(page))
+	var unsupported jpeg.UnsupportedError
+	if errors.As(err, &unsupported) {
+		return nil, "", err // a valid file of a rare kind
+	}
 	if err != nil {
 		if bytes.HasPrefix(bytes.ToLower(bytes.TrimSpace(page[:min(len(page), 64)])), []byte("<")) {
 			return nil, "", errors.New("webpage") // a failed download saved as .jpg

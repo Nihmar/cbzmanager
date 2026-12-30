@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="pkg/cbzmanager.svg" alt="cbzmanager" width="128">
+  <img src="server/web/public/icon.svg" alt="cbzmanager" width="128">
 </p>
 
 # cbzmanager

@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="web/public/icon.svg" alt="cbzmanager" width="128">
+</p>
+
 # cbzmanager server
 
 Manages a library of CBZ and CBR comics from the browser, on port 7777: one

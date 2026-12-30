@@ -2,6 +2,7 @@
   import { api, attempt, startJob, url } from './app.svelte.js'
   import Icon from './Icon.svelte'
   import { count, num, size, t } from './i18n.svelte.js'
+  import { parsePages } from './pages.js'
   import Picture from './Picture.svelte'
 
   // One panel for every batch operation; o holds the options the server expects.
@@ -27,18 +28,7 @@
   let toRead = $derived(kind !== 'validate' || !o.skipChecked ? targets : targets.filter((f) => f.depth !== 'deep' && (o.deep || f.depth !== 'quick')))
   const sum = (list) => list.reduce((n, f) => n + f.size, 0)
 
-  // The same rules as parsePages on the server, which has the last word.
-  function parse(text, n) {
-    const out = new Set()
-    for (const part of text.toLowerCase().split(/[,;\n]/).map((s) => s.trim()).filter(Boolean)) {
-      let m
-      if ((m = part.match(/^(?:last|ultim\w*)(?:\s+(\d+))?$/))) for (let i = Math.max(1, n - (m[1] ?? 1) + 1); i <= n; i++) out.add(i)
-      else if ((m = part.match(/^(\d+)(?:\s*-\s*(\d+))?$/)) && +m[1] > 0 && (!m[2] || +m[2] >= +m[1])) for (let i = +m[1]; i <= Math.min(m[2] ?? m[1], n); i++) out.add(i)
-      else return null
-    }
-    return [...out].sort((a, b) => a - b)
-  }
-  let doomed = $derived(kind === 'delete' ? targets.map((f) => [f, parse(pages, f.pages)]) : [])
+  let doomed = $derived(kind === 'delete' ? targets.map((f) => [f, parsePages(pages, f.pages)]) : [])
   let doomedPages = $derived(doomed.reduce((n, [, p]) => n + (p?.length ?? 0), 0))
   let ready = $derived(targets.length > 0 && (kind !== 'delete' || doomedPages > 0))
 

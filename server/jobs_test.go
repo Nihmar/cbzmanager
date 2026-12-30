@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/binary"
+	"encoding/json"
 	"errors"
 	"hash/crc32"
 	"image"
@@ -454,16 +455,20 @@ func TestExpand(t *testing.T) {
 	}
 }
 
+// The interface reads page lists by the same rules: web/test/pages.test.js
+// uses this table too.
 func TestParsePages(t *testing.T) {
-	for text, want := range map[string][]int{
-		"1, 4, 7-10, 15": {1, 4, 7, 8, 9, 10}, "last": {10}, "ultime 2": {9, 10}, "2 - 3;last 1": {2, 3, 10}, "99": {},
-	} {
+	var table map[string][]int
+	if err := json.Unmarshal([]byte(read(t, "testdata/pages.json")), &table); err != nil {
+		t.Fatal(err)
+	}
+	for text, want := range table {
 		m, err := parsePages(text, 10)
-		if got := sortedKeys(m); err != nil || !slices.Equal(got, want) {
+		if got := sortedKeys(m); (err != nil) != (want == nil) || !slices.Equal(got, want) {
 			t.Errorf("%q: %v %v", text, got, err)
 		}
 	}
-	for _, text := range []string{"", ",", "x", "0", "5-2", "last x", "1-2-3", "-3"} {
+	for _, text := range []string{"", ",", " \n"} {
 		if _, err := parsePages(text, 10); err == nil {
 			t.Errorf("%q must be refused", text)
 		}

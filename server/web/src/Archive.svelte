@@ -6,6 +6,7 @@
   import Icon from './Icon.svelte'
   import { count, num, size, t } from './i18n.svelte.js'
   import Menu from './Menu.svelte'
+  import { ext, moved, movedTo, numbered } from './pages.js'
   import { Selection } from './selection.svelte.js'
   import Tile from './Tile.svelte'
 
@@ -30,7 +31,6 @@
   let chosen = $derived(pages.filter((p) => sel.has(p.id)))
   let f = $derived(data?.file)
   let dirty = $derived(history.length > 0)
-  const ext = (name) => name.slice(name.lastIndexOf('.')).toLowerCase()
   const original = (d) => d.pages.map((p, n) => ({ id: 'n' + n, name: p.name, size: p.size, n }))
 
   async function load(p, keep) {
@@ -100,27 +100,15 @@
     busy = false
   }
 
-  const numbered = (list) => list.map((p, i) => ({ ...p, name: `page_${String(i + 1).padStart(Math.max(4, String(list.length).length), '0')}${ext(p.name)}` }))
   // The server renumbers when names do not follow the order: show it beforehand.
   let willNumber = $derived(dirty && pages.some((p, i) => i && pages[i - 1].name >= p.name))
   let shownNames = $derived(willNumber ? numbered(pages).map((p) => p.name) : pages.map((p) => p.name))
 
-  // Pages out of their old order; the ones that only shifted do not count.
-  let moved = $derived.by(() => {
-    const out = new Set()
-    const old = pages.filter((p) => p.n !== undefined)
-    let high = -1, low = Infinity
-    for (const p of old) { if (p.n < high) out.add(p.id); high = Math.max(high, p.n) }
-    for (const p of old.reverse()) { if (p.n > low) out.add(p.id); low = Math.min(low, p.n) }
-    return out
-  })
+  let displaced = $derived(moved(pages))
 
   const remove = () => { if (chosen.length && chosen.length < pages.length) change(pages.filter((p) => !sel.has(p.id))); else if (chosen.length) toast(t('err_allpages'), true) }
-  // Moves the selected pages, together, before the page now at position to.
   function moveTo(to) {
-    const rest = pages.filter((p) => !sel.has(p.id))
-    const at = pages.slice(0, to).filter((p) => !sel.has(p.id)).length
-    const list = [...rest.slice(0, at), ...chosen, ...rest.slice(at)]
+    const list = movedTo(pages, sel.ids, to)
     if (list.some((p, i) => p !== pages[i])) change(list)
   }
   function step(d) {
@@ -245,7 +233,7 @@
     <ul class="body" ondragover={(e) => e.preventDefault()} role="list">
       {#each pages as p, i (p.id)}
         <Tile src={pageUrl(p, true)} ratio="2 / 3" fit="contain" label={num(i + 1)} title={shownNames[i]}
-          note={p.picture ? t('changed') : moved.has(p.id) ? t('movedPage') : ext(p.name).slice(1)}
+          note={p.picture ? t('changed') : displaced.has(p.id) ? t('movedPage') : ext(p.name).slice(1)}
           badge={f.problems.some((x) => x.page === p.n + 1) && !p.picture ? t('damaged') : ''} bad
           selected={sel.has(p.id)} data-over={over === i || undefined}
           draggable={!data.readonly} ondragstart={(e) => drag(e, p)} ondragend={() => (over = -1)}

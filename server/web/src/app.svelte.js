@@ -1,6 +1,31 @@
 import { errorText, t } from './i18n.svelte.js'
 
-export const app = $state({ login: false, offline: false, toast: null, route: parse() })
+export const app = $state({ login: false, offline: false, toast: null, question: null, route: parse() })
+
+// What the server is doing, pushed by it: see follow().
+export const live = $state({ changes: 0, scanning: false, bad: 0, active: [], recent: [] })
+
+let events
+export function follow() {
+  events?.close()
+  events = new EventSource('/api/events')
+  events.onmessage = (e) => { app.offline = false; Object.assign(live, JSON.parse(e.data)) }
+  // The browser reconnects by itself, except after an answer such as 401.
+  events.onerror = () => {
+    if (events.readyState !== EventSource.CLOSED) return
+    api('GET', 'status').catch(() => {})
+    setTimeout(() => { if (!app.login) follow() }, 5000)
+  }
+}
+
+// ask shows a dialog and resolves to true, to the typed text, or to null.
+export const ask = (question) => new Promise((resolve) => { app.question = { ...question, resolve } })
+
+export async function startJob(kind, paths, params = {}, lane = 'user') {
+  const r = await attempt(() => api('POST', 'jobs', {}, { kind, lane, paths, params }))
+  if (r) toast(t(lane === 'night' ? 'queuedNight' : 'queued'))
+  return r
+}
 
 function parse() {
   const [name, query] = location.hash.replace(/^#\/?/, '').split('?')

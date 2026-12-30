@@ -1,5 +1,5 @@
 <script>
-  import { api, app, attempt, base, link, url } from './app.svelte.js'
+  import { api, app, attempt, base, link, live, url } from './app.svelte.js'
   import Header from './Header.svelte'
   import Icon from './Icon.svelte'
   import { count, num, size, t } from './i18n.svelte.js'
@@ -20,12 +20,8 @@
       error = e.message
     }
   }
-  load()
-  $effect(() => {
-    if (!data?.scanning) return
-    const timer = setTimeout(load, 1000)
-    return () => clearTimeout(timer)
-  })
+  // Again whenever files changed or a scan began or ended.
+  $effect(() => { live.changes; live.scanning; load() })
 
   async function rescan() {
     await attempt(() => api('POST', 'scan'))

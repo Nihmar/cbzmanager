@@ -66,6 +66,17 @@
     </section>
 
     <section class="card col">
+      <h2>{t('trash')}</h2>
+      <label class="field">{t('trashDays')} <input type="number" min="0" bind:value={s.trashDays} /></label>
+      <label class="field">{t('trashLimit')} <input type="number" min="0" bind:value={s.trashGB} /></label>
+      <h2>{t('nightHours')}</h2>
+      <div class="row">
+        <label class="field grow">{t('fromHour')} <input type="number" min="0" max="23" bind:value={s.nightFrom} /></label>
+        <label class="field grow">{t('toHour')} <input type="number" min="0" max="23" bind:value={s.nightTo} /></label>
+      </div>
+    </section>
+
+    <section class="card col">
       <h2>{t('thisBrowser')}</h2>
       <label class="field">{t('language')}
         <select bind:value={i18n.lang}><option value="it">Italiano</option><option value="en">English</option></select>

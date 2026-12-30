@@ -40,6 +40,60 @@ const words = {
   thisBrowser: ['This browser', 'Questo browser'], access: ['Access', 'Accesso'], currentPassword: ['Current password', 'Password attuale'], newPassword: ['New password', 'Nuova password'],
   changePassword: ['Change password', 'Cambia password'], changePasswordHint: ['The other browsers will have to log in again.', 'Gli altri browser dovranno rientrare.'],
 
+  // Operations.
+  jobs: ['Activity', 'Attività'], health: ['Health', 'Salute'], trash: ['Trash', 'Cestino'],
+  validate: ['Validate', 'Valida'], webp: ['Convert to WebP', 'Converti in WebP'], comicinfo: ['Remove ComicInfo.xml', 'Rimuovi ComicInfo.xml'], delete: ['Delete pages', 'Elimina pagine'],
+  wholeSeries: ['Whole folder', 'Tutta la cartella'], applyAll: ['Apply to the whole folder', 'Applica a tutta la cartella'], file: ['file', 'file'], files: ['files', 'file'],
+  coresLabel: ['Cores to use', 'Core da usare'], automatic: ['Automatic', 'Automatico'], original: ['Original file', 'File originale'],
+  toTrash: ['To the trash, can be restored', 'Nel cestino, si può ripristinare'], forGood: ['Delete for good', 'Elimina definitivamente'],
+  depth: ['Depth', 'Profondità'], deep: ['Complete', 'Completa'], deepHint: ['Decodes every page: also finds cut or unreadable images.', 'Decodifica ogni pagina: trova anche immagini tagliate o illeggibili.'],
+  quick: ['Quick', 'Veloce'], quickHint: ['Checks only the ZIP structure, checksums and image headers.', 'Controlla solo struttura ZIP, checksum e intestazioni delle immagini.'],
+  when: ['When', 'Quando'], now: ['Now', 'Subito'], tonight: ['Tonight, at low priority', 'Stanotte, a bassa priorità'],
+  skipChecked: ['Skip files already validated and unchanged', 'Salta i file già validati e non modificati'],
+  toCheck: ['to check', 'da controllare'], toRead: ['to read', 'da leggere'],
+  backgroundHint: ['You can go on working: jobs run in the background.', 'Puoi continuare a lavorare: le attività girano in background.'],
+  quality: ['Quality', 'Qualità'], tryPage: ['Try on a page', 'Prova su una pagina'], onlySmaller: ['Replace only when smaller', 'Sostituisci solo se più piccolo'],
+  skipWebp: ['Skip pages that are WebP already', 'Salta le pagine già WebP'], dropInfo: ['Remove ComicInfo.xml', 'Rimuovi ComicInfo.xml'], renamePages: ['Rename to page_NNNN.*', 'Rinomina in page_NNNN.*'],
+  cbrTitle: ['Convert CBR to CBZ', 'Converti CBR in CBZ'], cbrHint: ['A CBR can be read but not changed: convert it to use every page function.', 'Un CBR si può sfogliare ma non modificare: convertilo per usare tutte le funzioni sulle pagine.'],
+  skipExisting: ['Skip when the CBZ exists already', 'Salta se il CBZ esiste già'], trashCbr: ['Move the CBR to the trash afterwards', 'Sposta il CBR nel cestino a fine conversione'],
+  trashCbrHint: ['Only after reading back and checking the new CBZ.', 'Solo dopo aver riletto e verificato il CBZ creato.'], alsoWebp: ['Convert the pages to WebP too', 'Converti anche le pagine in WebP'], keepInfo: ['Keep ComicInfo.xml', 'Conserva ComicInfo.xml'],
+  containIt: ['contain it', 'lo contengono'], without: ['without', 'senza'], noneHasInfo: ['No file here contains ComicInfo.xml.', 'Nessun file qui contiene ComicInfo.xml.'],
+  pagesToDelete: ['Pages to delete', 'Pagine da eliminare'], pagesExample: ['For example: 1, 4, 7-10, last 2', 'Esempi: 1, 4, 7-10, ultima, ultime 2'], whatGoes: ['What goes', 'Cosa sparisce'],
+  renumber: ['Renumber the remaining pages', 'Rinumera le pagine rimaste'], start: ['Start', 'Avvia'], convert: ['Convert', 'Converti'], remove: ['Remove', 'Rimuovi'],
+  queued: ['Added to the activity list', 'Aggiunto alle attività'], queuedNight: ['Will run tonight', 'Partirà stanotte'],
+  delKey: ['Del', 'Canc'], rename: ['Rename', 'Rinomina'], newName: ['New name', 'Nuovo nome'], moveToTrash: ['Move to trash', 'Sposta nel cestino'], moveToTrashAsk: ['Move to the trash?', 'Spostare nel cestino?'],
+  recoverable: ['It can be restored from the trash.', 'Si può ripristinare dal cestino.'], moved: ['Moved to the trash', 'Spostato nel cestino'],
+
+  // Activity.
+  running: ['Running', 'In corso'], queue: ['Queue', 'In coda'], finished: ['Finished', 'Finite'], noJobs: ['Nothing is running.', 'Nessuna attività in corso.'],
+  state_running: ['running', 'in corso'], state_queued: ['queued', 'in coda'], state_paused: ['paused', 'in pausa'], state_done: ['finished', 'finita'], state_cancelled: ['cancelled', 'annullata'],
+  waitingNight: ['waits for the night hours', 'aspetta le ore notturne'], job_validate: ['Validation', 'Validazione'], job_webp: ['WebP conversion', 'Conversione WebP'], job_cbr: ['CBR to CBZ', 'Da CBR a CBZ'],
+  job_comicinfo: ['ComicInfo removal', 'Rimozione ComicInfo'], job_delete: ['Page deletion', 'Eliminazione pagine'], job_merge: ['Merge into volumes', 'Unione in volumi'],
+  job_removed: ['Moved by hand', 'Spostati a mano'], job_restored: ['Replaced by a restore', 'Sostituiti da un ripristino'], job_edit: ['Page editing', 'Modifica pagine'], job_metadata: ['ComicInfo editing', 'Modifica ComicInfo'],
+  pause: ['Pause', 'Pausa'], resume: ['Resume', 'Riprendi'], first: ['Move first', 'Porta in cima'], runNow: ['Run now', 'Esegui adesso'], forget: ['Remove from the list', 'Togli dalla lista'], retry: ['Retry the failed files', 'Riprova i file falliti'],
+  cancelJob: ['Stop', 'Interrompi'], cancelJobHint: ['Files already finished stay as they are; their originals are in the trash.', 'I file già finiti restano così; gli originali sono nel cestino.'],
+  remaining: ['left', 'rimanenti'], errors: ['errors', 'errori'], error: ['error', 'errore'], details: ['Details', 'Dettagli'],
+  ok: ['done', 'fatti'], skipped: ['skipped', 'saltati'], savedSpace: ['saved', 'risparmiati'], outcome: ['Outcome', 'Esito'], before: ['Before', 'Prima'], after: ['After', 'Dopo'], saving: ['Saving', 'Risparmio'],
+  restoreOriginals: ['Restore originals', 'Ripristina originali'], exportCsv: ['Export CSV', 'Esporta CSV'], openIt: ['Open folder', 'Apri la cartella'], onlyFirst: ['Only the first rows are shown; the CSV has them all.', 'Sono mostrate solo le prime righe; il CSV le contiene tutte.'],
+  item_ok: ['done', 'fatto'], item_skipped: ['skipped', 'saltato'], item_error: ['error', 'errore'], 'item_': ['to do', 'da fare'],
+  note_checked: ['already validated', 'già validato'], note_already: ['WebP already', 'già WebP'], note_notsmaller: ['would not be smaller', 'non più piccolo'], note_exists: ['the CBZ exists already', 'il CBZ esiste già'],
+  note_noinfo: ['no ComicInfo.xml', 'nessun ComicInfo.xml'], note_nopages: ['has no such pages', 'non ha quelle pagine'],
+  pagesChanged: ['pages changed', 'pagine cambiate'],
+
+  allRows: ['All', 'Tutti'], fileHead: ['File', 'File'], seriesHead: ['Series', 'Serie'], whenHead: ['When', 'Quando'],
+
+  // Health and trash.
+  checkedDeep: ['checked completely', 'controllati a fondo'], checkedQuick: ['checked quickly', 'controllati in fretta'], validateAll: ['Validate everything now', 'Valida tutto adesso'], validateNight: ['Validate at night', 'Valida di notte'],
+  issue_damaged: ['Damaged', 'Corrotti'], issue_backup: ['Old backups', 'Vecchi backup'], issue_names: ['Names to fix', 'Nomi da sistemare'], issue_cbr: ['CBR', 'CBR'], issue_wide: ['Double covers', 'Copertine doppie'], issue_merge: ['Chapters to merge', 'Capitoli da unire'],
+  detail_backup: ['Left by the previous program', 'Lasciato dal programma precedente'], detail_names: ['Volume or chapter number not recognised', 'Numero di volume o capitolo non riconosciuto'], detail_cbr: ['Cannot be changed while it is a CBR', 'Non modificabile finché resta CBR'], detail_wide: ['The first page is a jacket scanned flat', 'La prima pagina è una sovraccoperta aperta'],
+  seePages: ['See pages', 'Vedi pagine'], healthy: ['Nothing to fix here.', 'Niente da sistemare qui.'], moveAll: ['Move all to the trash', 'Sposta tutti nel cestino'], problem: ['Problem', 'Problema'], remedy: ['Remedy', 'Rimedio'], firstRows: ['The first ones are shown.', 'Sono mostrati i primi.'],
+  trashHint: ['The originals of every change', 'Gli originali di ogni modifica'], emptyTrash: ['Empty trash', 'Svuota cestino'], emptyTrashAsk: ['Delete everything in the trash for good?', 'Eliminare per sempre tutto il cestino?'], cannotUndo: ['This cannot be undone.', 'Non si può annullare.'],
+  occupied: ['occupied', 'occupati'], content: ['Contents', 'Contenuto'], reason: ['Reason', 'Causa'], weight: ['Size', 'Peso'], left: ['Left', 'Resta'], action: ['Action', 'Azione'], restore: ['Restore', 'Ripristina'], restored: ['Restored', 'Ripristinato'], days: ['days', 'giorni'], day: ['day', 'giorno'], forever: ['no limit', 'senza limite'],
+  trashEmpty: ['The trash is empty.', 'Il cestino è vuoto.'], oldBackups: ['old _OLD.cbz files were left by the previous program.', 'vecchi file _OLD.cbz sono rimasti dal programma precedente.'], moveHere: ['Move them here', 'Spostali qui'], deleteForGood: ['Delete for good', 'Elimina per sempre'],
+  trashDays: ['Keep originals in the trash for (days, 0 = for ever)', 'Conserva gli originali nel cestino per (giorni, 0 = sempre)'], trashLimit: ['Largest size of the trash (GB, 0 = no limit)', 'Peso massimo del cestino (GB, 0 = nessun limite)'],
+  nightHours: ['Hours for unattended work', 'Ore per il lavoro notturno'], fromHour: ['From', 'Dalle'], toHour: ['to', 'alle'],
+  err_changed: ['The file changed in the meantime: try again.', 'Il file è cambiato nel frattempo: riprova.'], err_nofiles: ['There is no file this applies to.', 'Non c’è nessun file adatto.'], err_allpages: ['That would delete every page', 'Così si eliminerebbero tutte le pagine'], err_badpages: ['Page list not understood.', 'Elenco di pagine non capito.'], err_internal: ['Unexpected content, see the server log', 'Contenuto inatteso, vedi il log del server'], err_badrequest: ['Request not understood.', 'Richiesta non capita.'],
+
   // Errors, by the code the server sends.
   err_password: ['Wrong password.', 'Password errata.'], err_shortpassword: ['Use at least 8 characters.', 'Usa almeno 8 caratteri.'],
   err_forbidden: ['Outside the folders allowed on the server.', 'Fuori dalle cartelle autorizzate dal server.'],
@@ -65,4 +119,14 @@ export function size(bytes) {
   let i = 0
   while (bytes >= 1000 && i < units.length - 1) { bytes /= 1024; i++ }
   return `${num(bytes, bytes < 10 && i > 1 ? 1 : 0)} ${units[i]}`
+}
+
+// A page problem in words.
+export const problemText = (p) => (p.page ? `${t('page')} ${p.page} (${p.name}): ` : p.name ? p.name + ': ' : '') + errorText(p.error)
+export const when = (unix) => new Date(unix * 1000).toLocaleString(i18n.lang, { dateStyle: 'medium', timeStyle: 'short' })
+export function duration(s) {
+  s = Math.max(0, Math.round(s))
+  if (s < 60) return `${s} s`
+  if (s < 3600) return `${Math.floor(s / 60)} min ${s % 60} s`
+  return `${num(Math.floor(s / 3600))} h ${Math.floor((s % 3600) / 60)} min`
 }

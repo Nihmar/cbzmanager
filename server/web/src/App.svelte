@@ -1,30 +1,40 @@
 <script>
-  import { app, link } from './app.svelte.js'
+  import { app, follow, link, live } from './app.svelte.js'
+  import Ask from './Ask.svelte'
   import Folder from './Folder.svelte'
   import Folders from './Folders.svelte'
+  import Health from './Health.svelte'
   import Icon from './Icon.svelte'
-  import { i18n, t } from './i18n.svelte.js'
+  import { i18n, num, t } from './i18n.svelte.js'
+  import Job from './Job.svelte'
+  import Jobs from './Jobs.svelte'
   import Library from './Library.svelte'
   import Login from './Login.svelte'
   import Reader from './Reader.svelte'
   import Settings from './Settings.svelte'
   import { applyTheme } from './theme.js'
+  import Trash from './Trash.svelte'
 
-  const pages = { library: Library, folder: Folder, folders: Folders, settings: Settings }
-  const nav = [['library', 'lib'], ['folders', 'folder'], ['settings', 'gear']]
+  const pages = { library: Library, folder: Folder, folders: Folders, jobs: Jobs, job: Job, health: Health, trash: Trash, settings: Settings }
+  const nav = [['library', 'lib'], ['folders', 'folder'], ['jobs', 'job'], ['health', 'heart'], ['trash', 'trash'], ['settings', 'gear']]
+  const counts = $derived({ jobs: live.active.length, health: live.bad })
 
   let Page = $derived(pages[app.route.name] ?? Library)
-  let active = $derived(app.route.from ?? (nav.some(([n]) => n === app.route.name) ? app.route.name : 'library'))
+  let active = $derived(app.route.from ?? (nav.some(([n]) => n === app.route.name) ? app.route.name : app.route.name === 'job' ? 'jobs' : 'library'))
 
   $effect(() => {
     document.documentElement.lang = i18n.lang
     localStorage.lang = i18n.lang
   })
   applyTheme()
+  let j = $derived(live.active.find((a) => a.state === 'running' && !a.waiting)) // shown at the foot of the menu
+  $effect(() => { if (!app.login) follow() })
 </script>
 
 {#if app.offline}<p class="offline error" role="alert">{t('offline')}</p>{/if}
 {#if app.toast}<p class={['toast', { error: app.toast.error }]} role={app.toast.error ? 'alert' : 'status'}>{app.toast.text}</p>{/if}
+
+{#if app.question}<Ask />{/if}
 
 {#if app.login}
   <Login />
@@ -37,8 +47,15 @@
       {#each nav as [name, icon] (name)}
         <a href={link(name)} aria-current={active === name ? 'page' : undefined} title={t(name)}>
           <Icon name={icon} size={19} /> <span class="grow label">{t(name)}</span>
+          {#if counts[name]}<span class={['count', { bad: name === 'health' }]}>{num(counts[name])}</span>{/if}
         </a>
       {/each}
+      {#if j}
+        <a class="job" href={link('jobs')}>
+          <span class="small">{t('job_' + j.kind)} · {j.label}</span>
+          <progress max={j.counts.total} value={j.counts.ok + j.counts.skipped + j.counts.errors}></progress>
+        </a>
+      {/if}
     </nav>
     <main><Page /></main>
   </div>
@@ -57,6 +74,11 @@
   nav a:hover { background: var(--raised); }
   nav a[aria-current] { background: var(--accent); color: var(--on-accent); font-weight: 700; }
   nav .brand { gap: 10px; padding: 2px 8px 16px; font-size: 16px; font-weight: 700; background: none; }
+  .count { padding: 0 7px; border-radius: 10px; background: var(--raised); color: var(--text); font-size: 12px; }
+  .count.bad { background: var(--error); color: var(--on-error); }
+  nav .job { margin-top: auto; flex-direction: column; align-items: stretch; gap: 6px; padding: 10px 12px; background: var(--raised); }
+  .job span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  progress { width: 100%; height: 6px; }
   main { min-width: 0; display: flex; flex-direction: column; }
   .offline { padding: 10px 24px; background: var(--raised); }
   .toast {
@@ -67,6 +89,6 @@
     .shell { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
     .shell > nav { z-index: 10; height: auto; flex-direction: row; align-items: center; padding: 8px 12px; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--line); }
     nav .brand { padding: 0 6px; font-size: 0; gap: 0; }
-    .label { display: none; }
+    .label, nav .job { display: none; }
   }
 </style>

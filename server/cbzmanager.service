@@ -1,0 +1,13 @@
+# ~/.config/systemd/user/cbzmanager.service
+[Unit]
+Description=cbzmanager, comic archive manager
+After=network-online.target
+
+[Service]
+ExecStart=%h/.local/bin/cbzmanager -library %h/Comics
+Restart=on-failure
+# The file being written is finished before stopping.
+TimeoutStopSec=5min
+
+[Install]
+WantedBy=default.target

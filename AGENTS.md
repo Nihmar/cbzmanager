@@ -1,9 +1,10 @@
 # cbzmanager
 
-## Two projects in this repo
+## Projects in this repo
 
 | Project | Location | Status |
 |---------|----------|--------|
+| Web server (successor) | `server/` | Active: Go server + Svelte UI on port 7777, CLI, Docker |
 | Lazarus GUI target (active) | `/` (root) | Ported — GUI + headless CLI |
 | Flutter port | `flutter/` | Active port (engine + GUI + headless CLI) |
 | Python CLI reference | `porting/cbz_manager/` | **Not tracked** (see below) |
@@ -19,6 +20,100 @@ in CI or on a fresh clone.
 > the Lazarus GUI (`TDeletePagesThread`, `MnuDeletePages`), because it covers
 > deleting a page range from several archives at once.
 
+## Web server (`server/`)
+
+The successor of every other implementation: one Go executable with the Svelte
+UI embedded, for a PC or a Docker container. The Lazarus app stays the
+behavioural reference until the server covers all of its functions.
+
+```bash
+cd server/web && npm ci && npm test && npm run build   # UI into web/dist (embedded, not tracked)
+cd server && go vet ./... && go test -race ./...
+CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o cbzmanager .
+./cbzmanager [-library DIR] [-allow DIR] [-data DIR] [-listen :7777]
+```
+
+`CBZMANAGER_PASSWORD` sets the password; without it one is generated on the
+first start and printed once. For UI work run `npm run dev` next to the server.
+
+| File | Role |
+|------|------|
+| `main.go` | Flags, startup, shutdown |
+| `names.go` | Volume/chapter/special/backup by file name (same rules as `uservicemerge.pas`) |
+| `store.go` | Database, settings, allowed folders (`resolve`), limits on cores and memory (`gate`) |
+| `library.go` | Index of the libraries and the read-only scan |
+| `archive.go` | CBZ and CBR reading, ZIP building in memory, what is known about each file (`info`) |
+| `images.go` | Decoding, thumbnails, front of a flat jacket, volume-cover heuristic |
+| `files.go` | Writing new files and reading them back |
+| `trash.go` | Replacing, removing, restoring and renaming archives; recovery after a crash |
+| `jobs.go` | Persistent job queue with two lanes (user, night), live events |
+| `merge.go` | Chapters into volumes: planning (rules of `uservicemerge.pas`), writing, undoing, cover suggestions |
+| `edit.go` | Page editing: unsaved edits kept in the database, size/colours/cuts of a page, saving |
+| `comicinfo.go` | Reading and writing `ComicInfo.xml`, unknown elements kept; one or many files |
+| `imagesearch.go` | Image search on nine sources and downloads from public addresses only |
+| `health.go` | What the index says needs attention |
+| `ops.go` | Validate, WebP, CBR to CBZ, ComicInfo removal, page deletion |
+| `night.go` | Unattended analysis: files never checked, covers for merges |
+| `cli.go` | The commands of the desktop app, run through the job queue |
+| `auth.go` | Password and signed session cookies |
+| `web.go` | HTTP API and the embedded UI |
+| `web/src/` | Svelte UI; every string goes through `i18n.svelte.js` (English and Italian) |
+| `web/src/pages.js`, `metadata.js`, `colours.js`, `selection.svelte.js` | Logic without a browser, tested by `web/test/` |
+| `testdata/pages.json` | Page lists such as "1, 7-10, last 2": one table for the server's and the interface's tests |
+
+Decisions:
+
+- **Archives are built and verified in RAM**, never through temporary files.
+  The original then moves to the trash and the new file is written.
+- **Trash with 30-day restore** replaces the `_OLD.cbz` backups: originals are
+  renamed into `.cbzmanager-trash` on the same disk before the new file is
+  written, and a row stored beforehand lets the next start undo an interrupted
+  write. Every change to an existing file goes through `replace` or `discard`.
+- **Job items are independent and stored one by one**, so a job goes on after a
+  restart and one bad file never stops the others.
+- **Unattended jobs only analyse and suggest**; changing a file always takes a
+  user action.
+- **One process per data folder** (`claim`, a lock held by SQLite): recovery
+  after a crash must never touch what another process is writing. A command run
+  beside the server queues its job and waits.
+- **The CLI matches the desktop app**: `TestSameAsLazarus` compares files, names
+  and exit codes when `CBZMANAGER_LAZARUS` points to a desktop binary.
+- **Home network or VPN only**, plain HTTP behind one password.
+- **No cgo.** WebP goes through `gen2brain/webp`: the system libwebp when
+  present (as fast as cgo), the embedded copy otherwise (3 to 5 times slower).
+- **Every path from the browser passes through `App.resolve`**: libraries, the
+  `-allow` folders (default: the home folder) and the upload folder, links
+  followed, hidden folders refused.
+- **A merge is all or nothing**: the chapters leave only after every volume was
+  written and read back; an error or a cancellation removes the new volumes.
+  A chapter without images is an error, not an empty part.
+- **WebP colours**: the decoder returns limited-range YUV in Go's full-range
+  type, so `decode` converts it (`studioRange`). Never use its output directly.
+- **Pages are always taken in name order**, also where the Lazarus app used the
+  order inside the archive.
+- **Edits live on the server until saved** (`edits`, `pictures`): the browser
+  sends the whole list of pages after every change. Saving copies untouched
+  pages without recompressing them and renumbers only when the names do not
+  follow the order. A file that changed meanwhile refuses the save.
+- **Colours are one matrix plus gamma**, computed in `web/src/colours.js` and
+  used by both the SVG preview and the server: never add a step that the
+  matrix cannot express without changing both.
+- **Outgoing requests** carry a generic User-Agent and go only to public
+  addresses (`publicOnly`); nothing about the user or the library is sent
+  besides the words typed in the search.
+- **A change and its job item end in one transaction** (`settle`), so a job that
+  goes on after a crash never changes a file twice. Job numbers are never used
+  again: they are also the batches of the trash.
+- **A merge removed from the list stays in the database** (state `forgotten`)
+  while its chapters are in the trash, because undoing it needs the plan. A
+  volume leaves only when all its chapters are back.
+- **An error of the disk is not a problem of the file** (`diskError`): it is
+  never stored, or a share that goes away would mark good archives as damaged.
+- **Libraries never overlap**: the index has one row per path.
+- **EXIF rotation is applied when decoding** (`upright`), since browsers do it.
+- A series that cannot be read, or a library that suddenly looks empty, keeps
+  its index: an unmounted share must not look like deleted files.
+
 ## Commit hygiene
 
 **Make as many commits as possible: one logical change per commit, committed as
@@ -33,8 +128,8 @@ soon as it is complete.** Never batch unrelated work into a single commit.
   imperative mood (`feat`/`fix`/`docs`/`test`/`refactor`/`chore`; scope e.g.
   `flutter`), with a short bullet body explaining the *why* when it is not
   obvious.
-- A green `flutter analyze` + `flutter test` (or `make test` on the Lazarus side)
-  is the minimum bar before committing.
+- A green `flutter analyze` + `flutter test` (`make test` on the Lazarus side,
+  `go vet` + `go test -race` in `server/`, `npm test` in `server/web/`) is the minimum bar before committing.
 
 ## Lazarus GUI (root — target for porting)
 

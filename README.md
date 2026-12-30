@@ -6,6 +6,10 @@
 
 A FreePascal / Lazarus desktop application for managing CBZ (Comic Book ZIP) files.
 
+> **The web server in [`server/`](server/README.md) is the successor of this
+> app**: a whole library in the browser, background work, a trash with restore,
+> on a PC or in Docker.
+
 Project site: <https://nihmar.github.io/cbzmanager/> (features, install and CLI overview).
 
 ## Features

@@ -1,0 +1,323 @@
+package main
+
+import (
+	"errors"
+	"fmt"
+	"io/fs"
+	"log"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+)
+
+type file struct {
+	path, root, series string
+	kind               Kind
+	number             int
+	size, mtime        int64
+}
+
+func (f file) etag() string { return makeEtag(f.mtime, f.size) }
+
+func newFile(root, series, path string, st fs.FileInfo) file {
+	kind, number := classify(filepath.Base(path))
+	return file{path, root, series, kind, number, st.Size(), st.ModTime().UnixNano()}
+}
+
+// Series is one row of the library grid.
+type Series struct {
+	Name     string `json:"name"`
+	Path     string `json:"path"`
+	Volumes  int    `json:"volumes"`
+	Chapters int    `json:"chapters"`
+	Others   int    `json:"others"` // specials, unrecognised names, backups
+	CBR      int    `json:"cbr"`
+	Bad      int    `json:"bad"` // archives with damaged pages
+	Size     int64  `json:"size"`
+	Modified int64  `json:"modified"` // unix seconds, newest file
+}
+
+// ScanResult describes the last finished scan.
+type ScanResult struct {
+	Finished time.Time `json:"finished"`
+	Millis   int64     `json:"millis"`
+	Files    int       `json:"files"`
+	Added    int       `json:"added"`
+	Changed  int       `json:"changed"`
+	Removed  int       `json:"removed"`
+	Errors   []string  `json:"errors"` // series that could not be read
+}
+
+var errScanning = errors.New("a scan is already running")
+
+// Scan brings the index in line with the disk. It only reads. What cannot be
+// read keeps its old entries, so a network hiccup never empties the library.
+func (a *App) Scan() (*ScanResult, error) {
+	a.mu.Lock()
+	if a.scanning {
+		a.mu.Unlock()
+		return nil, errScanning
+	}
+	a.scanning = true
+	a.mu.Unlock()
+
+	start := time.Now()
+	res := &ScanResult{Errors: []string{}}
+	var err error
+	for _, root := range a.Settings().Libraries {
+		if e := a.scanRoot(root, res); e != nil {
+			err = errors.Join(err, fmt.Errorf("%s: %w", root, e))
+		}
+	}
+	res.Finished = time.Now()
+	res.Millis = time.Since(start).Milliseconds()
+	if res.Added+res.Changed+res.Removed > 0 {
+		a.changes.Add(1)
+	}
+
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.scanning = false
+	a.lastErr = ""
+	if err != nil {
+		a.lastErr = err.Error()
+		return nil, err
+	}
+	a.last = res
+	return res, nil
+}
+
+func (a *App) scanAndLog() {
+	r, err := a.Scan()
+	if err != nil {
+		log.Printf("scan: %v", err)
+		return
+	}
+	log.Printf("scan: %d files in %d ms (%d new, %d changed, %d gone, %d unreadable series)",
+		r.Files, r.Millis, r.Added, r.Changed, r.Removed, len(r.Errors))
+}
+
+func (a *App) scanRoot(root string, res *ScanResult) error {
+	old, err := a.indexed(root)
+	if err != nil {
+		return err
+	}
+	found, failed, err := walkLibrary(root)
+	if err != nil {
+		return err
+	}
+	if len(found) == 0 && len(old) > 0 {
+		return errors.New("the library looks empty: is the disk mounted? The index was left as it was")
+	}
+	res.Files += len(found)
+
+	tx, err := a.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	put, err := tx.Prepare(`INSERT OR REPLACE INTO files VALUES (?, ?, ?, ?, ?, ?, ?)`)
+	if err != nil {
+		return err
+	}
+	for _, f := range found {
+		prev, known := old[f.path]
+		delete(old, f.path)
+		if known && prev == f {
+			continue
+		}
+		if known {
+			res.Changed++
+			if err := outdate(tx, f.path, f.etag()); err != nil {
+				return err
+			}
+		} else {
+			res.Added++
+		}
+		if _, err := put.Exec(f.path, f.root, f.series, f.kind, f.number, f.size, f.mtime); err != nil {
+			return err
+		}
+	}
+	for p, f := range old { // whatever is left was not seen on disk
+		if _, bad := failed[f.series]; bad {
+			res.Files++
+			continue
+		}
+		if err := forget(tx, p); err != nil {
+			return err
+		}
+		res.Removed++
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	for series, e := range failed {
+		log.Printf("scan: %s: %v", series, e)
+		res.Errors = append(res.Errors, filepath.Base(series))
+	}
+	return nil
+}
+
+// walkLibrary lists every archive below root. Each first-level folder is one
+// series; its subfolders ("Specials") belong to it. Archives lying directly in
+// root have no series and are skipped. failed holds the series that could not
+// be read completely.
+func walkLibrary(root string) (found []file, failed map[string]error, err error) {
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		return nil, nil, err
+	}
+	failed = map[string]error{}
+	var mu sync.Mutex
+	var wg sync.WaitGroup
+	// Listing is latency bound on a network share, not CPU bound.
+	slots := make(chan struct{}, 16)
+	for _, e := range entries {
+		if !e.IsDir() || strings.HasPrefix(e.Name(), ".") {
+			continue
+		}
+		slots <- struct{}{}
+		wg.Go(func() {
+			defer func() { <-slots }()
+			series := filepath.Join(root, e.Name())
+			files, err := walkSeries(root, series)
+			mu.Lock()
+			defer mu.Unlock()
+			found = append(found, files...)
+			if err != nil {
+				failed[series] = err
+			}
+		})
+	}
+	wg.Wait()
+	return found, failed, nil
+}
+
+func walkSeries(root, series string) ([]file, error) {
+	var out []file
+	var firstErr error
+	fail := func(err error) {
+		if firstErr == nil {
+			firstErr = err
+		}
+	}
+	filepath.WalkDir(series, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			fail(err)
+			return nil
+		}
+		if strings.HasPrefix(d.Name(), ".") {
+			if d.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if !d.Type().IsRegular() || !isArchive(d.Name()) {
+			return nil
+		}
+		st, err := d.Info()
+		if err != nil {
+			if !errors.Is(err, fs.ErrNotExist) { // deleted meanwhile: simply gone
+				fail(err)
+			}
+			return nil
+		}
+		out = append(out, newFile(root, series, p, st))
+		return nil
+	})
+	return out, firstErr
+}
+
+func (a *App) indexed(root string) (map[string]file, error) {
+	rows, err := a.db.Query(`SELECT * FROM files WHERE root = ?`, root)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]file{}
+	for rows.Next() {
+		var f file
+		if err := rows.Scan(&f.path, &f.root, &f.series, &f.kind, &f.number, &f.size, &f.mtime); err != nil {
+			return nil, err
+		}
+		out[f.path] = f
+	}
+	return out, rows.Err()
+}
+
+// outdate drops what was known about an earlier version of a file.
+func outdate(tx execer, path, etag string) error {
+	_, err := tx.Exec(`DELETE FROM info WHERE path = ? AND etag <> ?`, path, etag)
+	return err
+}
+
+func forget(tx execer, path string) error {
+	for _, q := range []string{`DELETE FROM files WHERE path = ?`, `DELETE FROM info WHERE path = ?`, `DELETE FROM thumbs WHERE path = ?`} {
+		if _, err := tx.Exec(q, path); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// touch updates the index after the server itself wrote, moved or removed path.
+func (a *App) touch(path string) {
+	a.changes.Add(1)
+	st, err := os.Stat(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		err = forget(a.db, path)
+	} else if err == nil {
+		for _, root := range a.Settings().Libraries {
+			rel, e := filepath.Rel(root, path)
+			top, _, below := strings.Cut(rel, string(filepath.Separator))
+			if e != nil || !filepath.IsLocal(rel) || !below || !isArchive(path) {
+				continue
+			}
+			f := newFile(root, filepath.Join(root, top), path, st)
+			_, err = a.db.Exec(`INSERT OR REPLACE INTO files VALUES (?, ?, ?, ?, ?, ?, ?)`,
+				f.path, f.root, f.series, f.kind, f.number, f.size, f.mtime)
+			break
+		}
+		if err == nil {
+			err = outdate(a.db, path, etagOf(st))
+		}
+	}
+	if err != nil {
+		log.Printf("index %s: %v", path, err)
+	}
+}
+
+func (a *App) Series() ([]Series, error) {
+	rows, err := a.db.Query(`
+		SELECT series, SUM(kind = 'volume'), SUM(kind = 'chapter'),
+		       SUM(kind NOT IN ('volume', 'chapter')),
+		       SUM(lower(files.path) LIKE '%.cbr'), SUM(ifnull(problems, '[]') <> '[]'),
+		       SUM(size), MAX(mtime) / 1000000000
+		FROM files LEFT JOIN info ON info.path = files.path GROUP BY series`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Series{}
+	for rows.Next() {
+		var s Series
+		if err := rows.Scan(&s.Path, &s.Volumes, &s.Chapters, &s.Others, &s.CBR, &s.Bad, &s.Size, &s.Modified); err != nil {
+			return nil, err
+		}
+		s.Name = filepath.Base(s.Path)
+		out = append(out, s)
+	}
+	return out, rows.Err()
+}
+
+// coverFile picks the archive whose first page stands for a series: the first
+// volume, else the first chapter, else the first name.
+func (a *App) coverFile(series string) (path string, err error) {
+	err = a.db.QueryRow(`
+		SELECT path FROM files WHERE series = ?
+		ORDER BY CASE kind WHEN 'volume' THEN 0 WHEN 'chapter' THEN 1 WHEN 'backup' THEN 3 ELSE 2 END,
+		         number, path LIMIT 1`, series).Scan(&path)
+	return path, err
+}

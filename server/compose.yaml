@@ -1,0 +1,17 @@
+services:
+  cbzmanager:
+    build: .
+    # The user that owns the comics, so that it can write them: id -u, id -g
+    user: "1000:1000"
+    ports:
+      - "7777:7777"
+    volumes:
+      - /path/to/comics:/library # one subfolder per series
+      - data:/data
+    environment:
+      TZ: Europe/Rome # night hours follow it
+      # CBZMANAGER_PASSWORD: ... # otherwise see "docker compose logs"
+    restart: unless-stopped
+
+volumes:
+  data:

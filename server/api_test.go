@@ -95,6 +95,7 @@ func TestLibraryEndpoints(t *testing.T) {
 	if r := a.Settings().Recent; len(r) != 8 || r[0] != "/9" {
 		t.Errorf("recent: %v", r)
 	}
+	c.do("GET", "folder", with("path", filepath.Join(root, "Akira"), "quick", "1"), "", 200)
 	c.do("GET", "folder", with("path", filepath.Join(root, "Nothing")), "", 404)
 
 	// Choosing a folder.

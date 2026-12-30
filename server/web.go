@@ -159,7 +159,7 @@ func (a *App) routes(api *http.ServeMux, auth *Auth) {
 		if err != nil {
 			return nil, err
 		}
-		files, dirs, err := a.readFolder(p)
+		files, dirs, err := a.readFolder(p, r.URL.Query().Has("quick"))
 		if err != nil {
 			return nil, err
 		}
@@ -513,7 +513,7 @@ func (a *App) describe(p string) (any, error) {
 	}
 	kind, number := classify(filepath.Base(p))
 	return map[string]any{
-		"file":  FileInfo{filepath.Base(p), p, kind, number, st.Size(), etagOf(st), info},
+		"file":  FileInfo{filepath.Base(p), p, kind, number, st.Size(), etagOf(st), false, info},
 		"dir":   filepath.Dir(p),
 		"pages": pages, "prev": prev, "next": next, "readonly": isCBR(p),
 	}, nil

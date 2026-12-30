@@ -30,12 +30,14 @@
 
   let doomed = $derived(kind === 'delete' ? targets.map((f) => [f, parsePages(pages, f.pages)]) : [])
   let doomedPages = $derived(doomed.reduce((n, [, p]) => n + (p?.length ?? 0), 0))
-  let ready = $derived(targets.length > 0 && (kind !== 'delete' || doomedPages > 0))
+  // These two depend on what is inside the archives, which may still be unread.
+  let reading = $derived(['comicinfo', 'delete'].includes(kind) && scope.some((f) => f.pending))
+  let ready = $derived(targets.length > 0 && !reading && (kind !== 'delete' || doomedPages > 0))
 
   async function tryPage() {
     const f = targets[0]
     test = { busy: true }
-    const n = Math.min(3, f.pages - 1)
+    const n = Math.max(0, Math.min(3, f.pages - 1))
     const get = async (what, params) => {
       const r = await fetch(url(what, { path: f.path, n, v: f.etag, ...params }))
       if (!r.ok) throw new Error(t('pageDamaged'))
@@ -109,6 +111,7 @@
     {@render check('trashSource', 'trashCbr', 'trashCbrHint')}
     {@render check('webp', 'alsoWebp')}
     {@render check('keepInfo', 'keepInfo')}
+  {:else if reading}<p class="muted">{t('loading')}</p>
   {:else if kind === 'comicinfo'}
     <p><strong>{num(targets.length)}</strong> {t('containIt')} · <strong>{num(scope.filter((f) => !cbr(f)).length - targets.length)}</strong> {t('without')}</p>
     {#if !targets.length}<p class="muted">{t('noneHasInfo')}</p>{/if}

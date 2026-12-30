@@ -26,11 +26,12 @@ func TestEveryAddressIsGuarded(t *testing.T) {
 	c := newClient(t, a)
 	paths := []string{"GET folder", "GET browse", "GET archive", "GET page", "GET download", "GET merge", "GET merge/covers",
 		"GET webp", "GET edit", "PUT edit", "DELETE edit", "POST edit/save", "POST edit/page", "POST edit/add", "POST edit/fetch",
-		"GET edit/picture", "GET comicinfo"}
+		"GET edit/picture", "GET comicinfo", "PUT reading", "PUT direction", "GET sizes"}
 	bodies := map[string]string{"POST libraries": `{"path":"/etc"}`, "POST jobs": `{"kind":"validate","paths":["/etc"]}`,
-		"POST merge": `{"dir":"/etc"}`, "POST trash": `{"paths":["/etc"]}`, "POST rename": `{"path":"/etc","name":"x.cbz"}`}
-	other := []string{"GET thumb", "GET library", "POST scan", "DELETE libraries", "GET cover", "POST upload", "GET events", "GET status", "GET job", "POST job",
-		"GET trash", "POST trash/restore", "DELETE trash", "GET health", "GET settings", "PUT settings", "POST password", "GET images", "GET images/show"}
+		"POST merge": `{"dir":"/etc"}`, "POST trash": `{"paths":["/etc"]}`, "POST rename": `{"path":"/etc","name":"x.cbz"}`,
+		"POST reading": `{"paths":["/etc"],"state":"read"}`, "POST merge/all": `{"rows":[{"path":"/etc"}]}`}
+	other := []string{"GET thumb", "GET library", "GET reading", "GET merge/all", "POST merge/look", "POST scan", "DELETE libraries", "GET cover", "POST upload", "GET events", "GET status", "GET job", "POST job",
+		"GET trash", "POST trash/restore", "DELETE trash", "GET health", "POST health/ignore", "GET settings", "PUT settings", "POST password", "GET images", "GET images/show"}
 
 	for _, p := range paths {
 		method, what, _ := strings.Cut(p, " ")

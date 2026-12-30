@@ -9,9 +9,16 @@ executable, or a container. It replaces the [desktop app](../src/README.md) in
 this repository.
 
 - **Library**: one folder with a subfolder per series; single folders can be
-  opened too. Thumbnails, reader, search.
+  opened too. Thumbnails, search.
+- **Reader**: goes on where you stopped, on any device. Every series has its own
+  direction: right to left, left to right, or one endless strip, which webtoons
+  get by themselves. Two pages side by side if you like.
+- **Reading apps**: the library as an OPDS catalogue, to read page by page or
+  download.
 - **Operations**: validate, WebP, CBR to CBZ, `ComicInfo.xml`, page deletion,
-  chapters into volumes (fixed number, own sequence, or covers recognised).
+  chapters into volumes (fixed number, own sequence, or covers recognised),
+  also for many series from one page.
+- **Health**: damaged files, missing numbers, possible copies, old backups.
 - **File names**: a whole folder renamed to `Series V001`, `Series - 0001` or
   `Series - 0001 - Title`, after a preview; the old names can be given back.
 - **Page editor**: order, size, colours, cuts, images from the computer
@@ -78,6 +85,12 @@ VPN such as Tailscale, where it answers on `http://<name-of-the-computer>:7777`.
 **Do not open the port to the internet.** To answer only on Tailscale, listen
 on its address: `-listen 100.x.y.z:7777`.
 
+### Reading apps
+
+Any app that knows OPDS catalogues can use `http://<name-of-the-computer>:7777/opds`
+(the address is in Settings too), with any user name and the password of the
+server. What is read in an app is not reported back to the server.
+
 ## Where files go
 
 - Archives are built and checked in memory; the original then moves to
@@ -85,7 +98,8 @@ on its address: `-listen 100.x.y.z:7777`.
   crash the next start puts back whatever was interrupted.
 - The trash is emptied after 30 days, or beyond a size you choose, in Settings.
 - The data folder can be deleted: the library is indexed again, but settings,
-  password, queue, unsaved edits and the list of what is in the trash are lost.
+  password, queue, unsaved edits, the places reached in reading and the list of
+  what is in the trash are lost.
 - Memory: the limit in Settings (2 GB) must leave room for the largest archive
   twice.
 

@@ -238,9 +238,13 @@ func TestFrontCover(t *testing.T) {
 		{image.Rect(0, 0, 2050, 1000), image.Rect(304, 0, 985, 1000)}, // with both flaps
 		{image.Rect(0, 0, 1010, 1000), image.Rect(0, 0, 681, 1000)},
 	} {
-		if got := frontCover(c.page); got != c.want {
+		if got := frontCover(c.page, rightToLeft); got != c.want {
 			t.Errorf("%v: got %v, want %v", c.page, got, c.want)
 		}
+	}
+	// A western jacket is the mirror image of a Japanese one.
+	if got, want := frontCover(image.Rect(0, 0, 1450, 1000), leftToRight), image.Rect(765, 0, 1446, 1000); got != want {
+		t.Errorf("got %v, want %v", got, want)
 	}
 }
 

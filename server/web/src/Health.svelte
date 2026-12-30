@@ -2,7 +2,7 @@
   import { api, ask, attempt, base, link, live, startJob } from './app.svelte.js'
   import Header from './Header.svelte'
   import Icon from './Icon.svelte'
-  import { count, num, problemText, t } from './i18n.svelte.js'
+  import { count, num, problemText, size, t } from './i18n.svelte.js'
 
   let data = $state.raw(null)
   let tab = $state('damaged')
@@ -24,6 +24,12 @@
     const name = await ask({ title: 'rename', input: r.name, label: 'newName', ok: 'rename' })
     if (name && name !== r.name && (await attempt(() => api('POST', 'rename', {}, { path: r.path, name })))) load()
   }
+  const kinds = ['damaged', 'gaps', 'copies', 'merge', 'backup', 'names', 'cbr', 'wide']
+  let ignored = $derived(data?.issues[tab].ignored ?? [])
+  let all = $state(false) // the ignored ones too
+  async function ignore(r, on) {
+    if (await attempt(() => api('POST', 'health/ignore', {}, { issue: tab, path: r.path, on }))) load()
+  }
   const firstBad = (r) => Math.max(0, (r.problems?.[0]?.page ?? 1) - 1)
 </script>
 
@@ -34,24 +40,45 @@
 
 {#if data}
   <div class="body col">
+    {#if data.deep < data.total}
+      <div class="check-up">
+        <progress max={data.total} value={data.deep} aria-label={t('checkedDeep')}></progress>
+        <p class="muted small">
+          {#if !data.night.on}{t('nightOff')} <a href={link('settings')}>{t('settings')}</a>
+          {:else if data.night.nights}{t('lastNight')} {count(data.night.last, 'file', 'files')}. {t('nightsLeft')} {count(data.night.nights, 'night', 'nights')}.
+          {:else}{t('nightStarts')} {data.night.from}:00.{/if}
+        </p>
+      </div>
+    {/if}
     <div class="row wrap">
-      {#each ['damaged', 'merge', 'backup', 'names', 'cbr', 'wide'] as k (k)}
+      {#each kinds as k (k)}
         <button class="filter" aria-pressed={tab === k} onclick={() => (tab = k)}>{t('issue_' + k)} {num(data.issues[k].count)}</button>
       {/each}
       <span class="grow"></span>
       {#if tab === 'backup' && rows.length > 1}<button onclick={() => trash(rows.map((r) => r.path))}><Icon name="trash" /> {t('moveAll')}</button>{/if}
+      {#if tab === 'merge' && rows.length}<a class="button" href={link('mergeall')}><Icon name="merge" /> {t('mergeAll')}</a>{/if}
       {#if tab === 'cbr' && rows.length}<button onclick={() => startJob('cbr', rows.map((r) => r.path), { keepInfo: true })}>{t('cbrTitle')}</button>{/if}
     </div>
-    {#if rows.length}
+    {#if tab === 'gaps' || tab === 'copies'}
+      <div class="row wrap"><p class="muted small grow">{t('hint_' + tab)}</p>
+        {#if ignored.length}<label class="check small"><input type="checkbox" bind:checked={all} /> {t('showIgnored')} ({num(ignored.length)})</label>{/if}</div>
+    {/if}
+    {#if rows.length || (all && ignored.length)}
       <div class="scroll"><table>
-        <thead><tr><th>{t(tab === 'merge' ? 'seriesHead' : 'fileHead')}</th><th>{t('problem')}</th><th>{t('remedy')}</th></tr></thead>
+        <thead><tr><th>{t(['merge', 'gaps', 'copies'].includes(tab) ? 'seriesHead' : 'fileHead')}</th><th>{t('problem')}</th><th>{t('remedy')}</th></tr></thead>
         <tbody>
-          {#each rows as r (r.path)}
-            <tr>
+          {#each all ? [...rows, ...ignored] : rows as r (r.path)}
+            <tr class={{ off: ignored.includes(r) }}>
               <td class="name"><strong>{r.name}</strong></td>
               <td class="muted">
                 {#if tab === 'damaged'}{r.problems.slice(0, 3).map(problemText).join('; ')}{r.problems.length > 3 ? ` (+${r.problems.length - 3})` : ''}
                 {:else if tab === 'merge'}{count(r.count, 'chapter', 'chapters')}{r.volumes ? ` · ${t('coversFound')}: ${count(r.volumes, 'volume', 'volumes')}` : ''}
+                {:else if tab === 'gaps'}{#each r.gaps as g (g.kind)}<div>{num(g.count)} {t(g.count === 1 ? g.kind : g.kind + 's')}: {g.numbers}</div>{/each}
+                {:else if tab === 'copies'}
+                  {#each r.files as f (f.path)}
+                    <div class="row"><a class="grow" href={link('read', { path: f.path })}>{f.name}</a> {size(f.size)}
+                      <button class="icon plain" onclick={() => trash([f.path])} title={t('moveToTrash')} aria-label="{t('moveToTrash')} {f.name}"><Icon name="trash" /></button></div>
+                  {/each}
                 {:else}{t('detail_' + tab)}{/if}
               </td>
               <td><div class="row">
@@ -60,6 +87,9 @@
                 {:else if tab === 'backup'}<button onclick={() => trash([r.path])}>{t('moveToTrash')}</button>
                 {:else if tab === 'names'}<button onclick={() => rename(r)}>{t('rename')}</button>
                 {:else if tab === 'cbr'}<button onclick={() => startJob('cbr', [r.path], { keepInfo: true })}>{t('convert')}</button>
+                {:else if tab === 'gaps' || tab === 'copies'}
+                  {#if tab === 'gaps'}<a class="button" href={link('folder', { path: r.path })}>{t('open')}</a>{/if}
+                  <button onclick={() => ignore(r, !ignored.includes(r))}>{t(ignored.includes(r) ? 'stopIgnoring' : 'ignore')}</button>
                 {:else}<a class="button" href={link('merge', { path: r.path })}>{t('mergeTitle')}</a>{/if}
               </div></td>
             </tr>
@@ -74,4 +104,6 @@
 <style>
   .scroll { overflow-x: auto; }
   .name { overflow-wrap: anywhere; min-width: 180px; }
+  .check-up progress { width: 100%; height: 6px; }
+  .off { opacity: 0.55; }
 </style>

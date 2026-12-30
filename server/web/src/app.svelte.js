@@ -40,6 +40,11 @@ export const link = (name, params = {}) => {
 export const go = (name, params) => { location.hash = link(name, params) }
 export const url = (what, params) => `/api/${what}?${new URLSearchParams(params)}`
 export const base = (path) => path.split(/[\\/]/).filter(Boolean).at(-1) ?? path
+// Inside a series the common "Series - " prefix only gets in the way.
+export function shortName(name, series) {
+  name = name.replace(/\.cb[zr]$/i, '')
+  return name.startsWith(series + ' - ') ? name.slice(series.length + 3) : name.startsWith(series + ' V') ? name.slice(series.length + 1) : name
+}
 export const stem = (name) => name.replace(/\.[^.]*$/, '')
 
 let timer

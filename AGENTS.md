@@ -49,9 +49,13 @@ first start and printed once. For UI work run `npm run dev` next to the server.
 | `jobs.go` | Persistent job queue with two lanes (user, night), live events |
 | `merge.go` | Chapters into volumes: planning (rules of `uservicemerge.pas`), writing, undoing, cover suggestions |
 | `edit.go` | Page editing: unsaved edits kept in the database, size/colours/cuts of a page, saving |
+| `bulk.go` | Merging many series: proposals from the index, one job for each series |
+| `reading.go` | How far every file was read, the order of reading, what to go on with |
+| `direction.go` | Reading direction of a series: found by page shape and genre, or chosen |
+| `opds.go` | OPDS 1.2 catalogue with page streaming, for reading apps |
 | `comicinfo.go` | Reading and writing `ComicInfo.xml`, unknown elements kept; one or many files |
 | `imagesearch.go` | Image search on nine sources and downloads from public addresses only |
-| `health.go` | What the index says needs attention |
+| `health.go` | What the index says needs attention, missing numbers, possible copies |
 | `rename.go` | Standard names for the files of a folder: preview, job, undo |
 | `ops.go` | Validate, WebP, CBR to CBZ, ComicInfo removal, page deletion |
 | `night.go` | Unattended analysis: files never checked, covers for merges |
@@ -59,7 +63,7 @@ first start and printed once. For UI work run `npm run dev` next to the server.
 | `auth.go` | Password and signed session cookies |
 | `web.go` | HTTP API and the embedded UI |
 | `web/src/` | Svelte UI; every string goes through `i18n.svelte.js` (English and Italian) |
-| `web/src/pages.js`, `metadata.js`, `colours.js`, `selection.svelte.js` | Logic without a browser, tested by `web/test/` |
+| `web/src/pages.js`, `metadata.js`, `colours.js`, `spread.js`, `bulk.js`, `selection.svelte.js` | Logic without a browser, tested by `web/test/` |
 | `testdata/pages.json` | Page lists such as "1, 7-10, last 2": one table for the server's and the interface's tests |
 
 Decisions:
@@ -119,6 +123,16 @@ Decisions:
 - **The names of a renaming are settled when it is queued** (`Params.Names`):
   "Tex 016 - Title" is understood from the files around it (`titledFiles`),
   which change while the job runs. Unclear or taken names are left alone.
+- **The direction of a series is found once**, from the first archive opened, and
+  kept (`directions`): the choice of the user is stored apart and wins. It also
+  tells on which side of a flat jacket the front is, so changing it drops the
+  thumbnails of the covers.
+- **The place in a file survives the file** (`reading` is not cleaned with the
+  index): it may come back from the trash. Renaming moves it.
+- **A proposal for many series carries a mark** of its chapters (`markOf`): a
+  folder that changed since is refused, the others go on.
+- **`/opds` takes the password with every request** (Basic) and hands files and
+  pictures to the handlers of `/api`: never add a second way to read a path.
 - **Libraries never overlap**: the index has one row per path.
 - **EXIF rotation is applied when decoding** (`upright`), since browsers do it.
 - A series that cannot be read, or a library that suddenly looks empty, keeps

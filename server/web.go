@@ -167,7 +167,8 @@ func (a *App) routes(api *http.ServeMux, auth *Auth) {
 		if !inLibrary && len(files) > 0 {
 			a.remember(p)
 		}
-		return map[string]any{"name": filepath.Base(p), "path": p, "files": files, "dirs": dirs, "inLibrary": inLibrary}, nil
+		direction, err := a.direction(a.seriesDir(filepath.Join(p, "x")))
+		return map[string]any{"name": filepath.Base(p), "path": p, "files": files, "dirs": dirs, "inLibrary": inLibrary, "direction": direction}, err
 	}))
 	api.HandleFunc("GET /api/browse", reply(func(r *http.Request) (any, error) { return a.browse(r.URL.Query().Get("path")) }))
 	api.HandleFunc("GET /api/archive", reply(func(r *http.Request) (any, error) {
@@ -202,7 +203,7 @@ func (a *App) routes(api *http.ServeMux, auth *Auth) {
 			return
 		}
 		w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": filepath.Base(p)}))
-		w.Header().Set("Content-Type", "application/octet-stream")
+		w.Header().Set("Content-Type", mediaType(p))
 		http.ServeFile(w, r, p)
 	})
 	api.HandleFunc("POST /api/upload", reply(a.upload))
@@ -274,6 +275,16 @@ func (a *App) routes(api *http.ServeMux, auth *Auth) {
 	}))
 	api.HandleFunc("POST /api/names", reply(a.previewNames))
 	api.HandleFunc("GET /api/health", reply(func(*http.Request) (any, error) { return a.health() }))
+	api.HandleFunc("POST /api/health/ignore", reply(func(r *http.Request) (any, error) {
+		in, err := readJSON[struct {
+			Issue, Path string
+			On          bool
+		}](r)
+		if err != nil {
+			return nil, err
+		}
+		return nil, a.ignore(in.Issue, in.Path, in.On)
+	}))
 	api.HandleFunc("GET /api/webp", func(w http.ResponseWriter, r *http.Request) { // what a page would become
 		p, err := a.queryPath(r)
 		var data []byte
@@ -492,31 +503,37 @@ func (a *App) describe(p string) (any, error) {
 		return nil, err
 	}
 	pages := []archivePage{}
+	var direction Direction
 	if ar, err := openArchive(p); err == nil {
+		if direction, err = a.directionOf(p, ar); err != nil {
+			log.Printf("direction of %s: %v", p, err)
+		}
 		for _, e := range ar.pages() {
 			pages = append(pages, archivePage{strings.ToValidUTF8(e.name, "?"), e.size})
 		}
 		ar.Close()
 	}
 	var prev, next string
-	list, _ := os.ReadDir(filepath.Dir(p))
-	list = slices.DeleteFunc(list, func(e fs.DirEntry) bool { return e.IsDir() || !isArchive(e.Name()) || strings.HasPrefix(e.Name(), ".") })
-	for i, e := range list {
-		if e.Name() != filepath.Base(p) {
-			continue
-		}
+	names, _ := archiveNames(filepath.Dir(p))
+	sortReading(names)
+	if i := slices.Index(names, filepath.Base(p)); i >= 0 {
 		if i > 0 {
-			prev = filepath.Join(filepath.Dir(p), list[i-1].Name())
+			prev = filepath.Join(filepath.Dir(p), names[i-1])
 		}
-		if i+1 < len(list) {
-			next = filepath.Join(filepath.Dir(p), list[i+1].Name())
+		if i+1 < len(names) {
+			next = filepath.Join(filepath.Dir(p), names[i+1])
 		}
+	}
+	read, err := a.reading(p)
+	if err != nil {
+		return nil, err
 	}
 	kind, number := classify(filepath.Base(p))
 	return map[string]any{
-		"file":  FileInfo{filepath.Base(p), p, kind, number, st.Size(), etagOf(st), false, info},
+		"file":  FileInfo{filepath.Base(p), p, kind, number, st.Size(), etagOf(st), false, read, info},
 		"dir":   filepath.Dir(p),
 		"pages": pages, "prev": prev, "next": next, "readonly": isCBR(p),
+		"direction": direction,
 	}, nil
 }
 
@@ -599,6 +616,9 @@ func newHandler(app *App, a *Auth) http.Handler {
 	api := http.NewServeMux()
 	app.routes(api, a)
 	app.editRoutes(api)
+	app.readingRoutes(api)
+	app.directionRoutes(api)
+	app.bulkRoutes(api)
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
@@ -608,6 +628,9 @@ func newHandler(app *App, a *Auth) http.Handler {
 		}
 		api.ServeHTTP(w, r)
 	})
+	catalogue := app.opds(a, api)
+	mux.Handle("/opds", catalogue)
+	mux.Handle("/opds/", catalogue)
 	mux.HandleFunc("POST /api/login", func(w http.ResponseWriter, r *http.Request) {
 		var in struct{ Password string }
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&in); err != nil {

@@ -27,7 +27,8 @@ type Auth struct {
 	salt, hash []byte
 	failDelay  time.Duration
 	attempts   sync.Mutex
-	mu         sync.RWMutex // guards hash
+	mu         sync.RWMutex // guards hash and known
+	known      []byte       // the password an app sent last, see basic
 }
 
 func derive(password string, salt []byte) ([]byte, error) {
@@ -86,6 +87,32 @@ func (a *Auth) check(password string) bool {
 	}
 	time.Sleep(a.failDelay)
 	return false
+}
+
+// basic checks the password sent along with a request, with any user name. Apps
+// send it every time and check takes a while on purpose, so a right one is
+// remembered, hashed with the key: a new password makes it useless.
+func (a *Auth) basic(r *http.Request) bool {
+	_, password, ok := r.BasicAuth()
+	if !ok {
+		return false
+	}
+	m := hmac.New(sha256.New, a.key())
+	m.Write([]byte("basic " + password))
+	sum := m.Sum(nil)
+	a.mu.RLock()
+	known := hmac.Equal(sum, a.known)
+	a.mu.RUnlock()
+	if known {
+		return true
+	}
+	if !a.check(password) {
+		return false
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.known = sum
+	return true
 }
 
 func (a *Auth) sign(expires string) string {

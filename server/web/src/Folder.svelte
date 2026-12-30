@@ -1,6 +1,7 @@
 <script>
   import { untrack } from 'svelte'
-  import { api, app, ask, attempt, base, go, link, live, url } from './app.svelte.js'
+  import { api, app, ask, attempt, base, go, link, live, shortName, url } from './app.svelte.js'
+  import Direction from './Direction.svelte'
   import Header from './Header.svelte'
   import Icon from './Icon.svelte'
   import { count, num, size, t } from './i18n.svelte.js'
@@ -53,12 +54,9 @@
   let chosen = $derived(files.filter((f) => sel.has(f.path)))
   let total = $derived(files.reduce((n, f) => n + f.size, 0))
 
-  // Inside a series the common "Series - " prefix only gets in the way.
-  const label = (f) => {
-    const name = f.name.replace(/\.cb[zr]$/i, '')
-    const prefix = folder.name
-    return name.startsWith(prefix + ' - ') ? name.slice(prefix.length + 3) : name.startsWith(prefix + ' V') ? name.slice(prefix.length + 1) : name
-  }
+  // The front of a flat jacket depends on the direction.
+  let front = $derived((folder?.direction.chosen || folder?.direction.found) === 'ltr' ? 'l' : '')
+  const label = (f) => shortName(f.name, folder.name)
 
   const open = (f) => go('archive', { path: f.path })
   const read = (f) => go('read', { path: f.path })
@@ -76,6 +74,9 @@
     sel.clear()
     load(path)
   }
+  async function mark(state) {
+    if (await attempt(() => api('POST', 'reading', {}, { paths: chosen.map((f) => f.path), state }))) load(path)
+  }
   const isCbr = (f) => /\.cbr$/i.test(f.name)
   // Operations on the selection, or on the whole folder when nothing is selected.
   let scope = $derived(chosen.length ? chosen : files)
@@ -89,6 +90,10 @@
   ].filter(([, , fits]) => fits))
   const title = (kind) => ({ cbr: 'cbrTitle', rename: 'renameAll' }[kind] ?? kind)
 
+  const marks = () => [
+    ...(chosen.some((f) => !f.reading?.done) ? [{ label: 'markRead', icon: 'check', line: true, run: () => mark('read') }] : []),
+    ...(chosen.some((f) => f.reading) ? [{ label: 'markUnread', icon: 'undo', run: () => mark('unread') }] : []),
+  ]
   const actions = (f) => [
     { label: 'open', icon: 'folder', key: '↵', run: () => open(f) },
     { label: 'read', icon: 'eye', key: t('space'), run: () => read(f) },
@@ -96,6 +101,7 @@
     ...(navigator.clipboard ? [{ label: 'copyPath', icon: 'file', run: () => copy(f) }] : []),
     { label: 'rename', icon: 'edit', key: 'F2', run: () => rename(f) },
     { label: 'manageInfo', icon: 'info', run: () => go('comicinfo', { path: f.path }) },
+    ...marks(),
     ...operations.map(([kind, icon], i) => ({ label: title(kind), icon, line: !i, key: kind === 'validate' ? 'F8' : '', run: () => (panel = kind) })),
     { label: 'moveToTrash', icon: 'trash', key: t('delKey'), danger: true, line: true, run: trash },
   ]
@@ -125,6 +131,7 @@
   sub={folder && `${path} · ${count(files.length, 'archive', 'archives')} · ${size(total)}`}
 >
   {#if files.some((f) => f.kind === 'chapter' && !isCbr(f))}<a class="button primary" href={link('merge', { path })}><Icon name="merge" /> {t('mergeTitle')}</a>{/if}
+  {#if folder && files.length}<Direction {path} value={folder.direction} onchange={() => load(path)} />{/if}
   <button class="icon" onclick={() => load(path)} title={t('refresh') + ' (F5)'} aria-label={t('refresh')}><Icon name="rev" /></button>
 </Header>
 
@@ -136,9 +143,10 @@
     {#each operations as [kind, icon] (kind)}
       <button aria-pressed={panel === kind} onclick={() => (panel = panel === kind ? '' : kind)}><Icon name={icon} /> {t(title(kind))}</button>
     {/each}
-    {#if chosen.length === 1}
-      <button class="icon" aria-label={t('more')} title={t('more')} onclick={(e) => { const r = e.currentTarget.getBoundingClientRect(); menu = { x: r.left, y: r.bottom + 4, items: actions(chosen[0]) } }}><Icon name="more" /></button>
-    {:else if chosen.length}
+    {#if chosen.length}
+      <button class="icon" aria-label={t('more')} title={t('more')} onclick={(e) => { const r = e.currentTarget.getBoundingClientRect(); menu = { x: r.left, y: r.bottom + 4, items: chosen.length > 1 ? marks() : actions(chosen[0]) } }}><Icon name="more" /></button>
+    {/if}
+    {#if chosen.length > 1}
       <button class="icon" onclick={trash} aria-label={t('moveToTrash')} title={t('moveToTrash')}><Icon name="trash" /></button>
     {/if}
   </div>
@@ -163,10 +171,11 @@
       <ul>
         {#each list as f (f.path)}
           <Tile
-            src={url('thumb', { path: f.path, n: -1, v: f.etag })}
+            src={url('thumb', { path: f.path, n: -1, v: f.etag + front })}
             label={label(f)} title={f.name}
             note={isCbr(f) ? t('readonlyCbr') : f.pending ? '…' : `${num(f.pages)} ${t('pagesShort')}`}
             badge={f.problems.length ? t('damaged') : isCbr(f) ? 'CBR' : ''} bad={f.problems.length > 0}
+            reading={f.reading}
             selected={sel.has(f.path)} selecting={sel.size > 0}
             onselect={(e) => sel.click(f.path, order, e)} ontoggle={() => sel.toggle(f.path)}
             onopen={() => open(f)} onmenu={(e) => openMenu(e, f)}

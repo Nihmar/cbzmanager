@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"log"
 	"path/filepath"
 	"slices"
 	"time"
@@ -10,7 +11,51 @@ import (
 // Night work reads and suggests; it never changes a file.
 const nightSchema = `
 -- Volumes recognised by their covers; valid while the series has that many chapters.
-CREATE TABLE IF NOT EXISTS suggestions (series TEXT PRIMARY KEY, chapters INTEGER NOT NULL, sizes TEXT NOT NULL);`
+CREATE TABLE IF NOT EXISTS suggestions (series TEXT PRIMARY KEY, chapters INTEGER NOT NULL, sizes TEXT NOT NULL);
+-- How many files each night managed to check.
+CREATE TABLE IF NOT EXISTS nights (day TEXT PRIMARY KEY, checked INTEGER NOT NULL) WITHOUT ROWID;`
+
+// night reports whether now is in the hours for unattended work.
+func (s Settings) night(now time.Time) bool {
+	h := now.Hour()
+	if s.NightFrom > s.NightTo {
+		return h >= s.NightFrom || h < s.NightTo
+	}
+	return s.NightFrom == s.NightTo || h >= s.NightFrom && h < s.NightTo
+}
+
+// nightOf names a night: the same before and after midnight.
+func nightOf(now time.Time) string { return now.Add(-12 * time.Hour).Format(time.DateOnly) }
+
+func (a *App) countNight(now time.Time) {
+	if _, err := a.db.Exec(`INSERT INTO nights VALUES (?, 1) ON CONFLICT DO UPDATE SET checked = checked + 1`, nightOf(now)); err != nil {
+		log.Print(err)
+	}
+}
+
+// NightCheck says how the complete check of the library is going.
+type NightCheck struct {
+	On     bool `json:"on"`
+	From   int  `json:"from"`
+	Last   int  `json:"last"`   // files checked in the last finished night
+	Nights int  `json:"nights"` // still needed at that pace; 0: nobody knows yet
+}
+
+func (a *App) nightCheck(now time.Time, left int) (n NightCheck, err error) {
+	s := a.Settings()
+	n = NightCheck{On: s.NightCheck, From: s.NightFrom}
+	current := ""
+	if s.night(now) {
+		current = nightOf(now) // not over: it would look slower than it is
+	}
+	var some, sum int
+	err = a.db.QueryRow(`SELECT COUNT(*), ifnull(SUM(checked), 0), ifnull(MAX(CASE nr WHEN 1 THEN checked END), 0) FROM
+		(SELECT checked, ROW_NUMBER() OVER (ORDER BY day DESC) nr FROM nights WHERE day <> ?) WHERE nr <= 7`, current).Scan(&some, &sum, &n.Last)
+	if sum > 0 {
+		n.Nights = (left*some + sum - 1) / sum
+	}
+	return n, err
+}
 
 // nightly queues the analysis of the night, once per night. What is not done
 // by the morning waits for the next one.
@@ -19,50 +64,58 @@ func (a *App) nightly(now time.Time) error {
 	if !s.NightCheck && !s.NightCovers || !a.nightTime(now) {
 		return nil
 	}
-	night := now.Add(-12 * time.Hour).Format(time.DateOnly) // the same before and after midnight
+	night := nightOf(now)
 	var skip bool
 	err := a.db.QueryRow(`SELECT EXISTS (SELECT 1 FROM meta WHERE key = 'night' AND value = ?)
 		OR EXISTS (SELECT 1 FROM jobs WHERE lane = 'night' AND state NOT IN ('done', 'cancelled'))`, night).Scan(&skip)
 	if err != nil || skip {
 		return err
 	}
-	queue := func(kind, query string, p Params, args ...any) error {
-		rows, err := a.db.Query(query, args...)
-		if err != nil {
-			return err
-		}
-		defer rows.Close()
-		var items []string
-		for rows.Next() {
-			var p string
-			if err := rows.Scan(&p); err != nil {
-				return err
-			}
-			items = append(items, p)
-		}
-		if err := rows.Err(); err != nil || len(items) == 0 {
-			return err
-		}
-		rows.Close()
-		_, err = a.enqueue(kind, "night", labelOf(items), items, p)
-		return err
-	}
 	if s.NightCovers {
-		// ponytail: the number of chapters stands for their contents
-		if err := queue("covers", `SELECT series FROM files GROUP BY series HAVING SUM(kind = 'chapter') >= ?
-			AND SUM(kind = 'chapter') <> ifnull((SELECT chapters FROM suggestions s WHERE s.series = files.series), -1)
-			ORDER BY series`, Params{}, s.PerVolume); err != nil {
+		if _, err := a.queueCovers("night"); err != nil {
 			return err
 		}
 	}
 	if s.NightCheck {
-		if err := queue("validate", `SELECT files.path FROM files LEFT JOIN info USING (path) WHERE ifnull(depth, '') <> 'deep'
+		if _, err := a.queueFound("validate", "night", `SELECT files.path FROM files LEFT JOIN info USING (path) WHERE ifnull(depth, '') <> 'deep'
 			ORDER BY series, kind DESC, number, files.path`, Params{Deep: true}); err != nil {
 			return err
 		}
 	}
 	_, err = a.db.Exec(`INSERT OR REPLACE INTO meta VALUES ('night', ?)`, night)
 	return err
+}
+
+// queueCovers queues the search for covers in the series nobody looked at since
+// their chapters changed, and returns how many they are.
+// ponytail: the number of chapters stands for their contents
+func (a *App) queueCovers(lane string) (int, error) {
+	return a.queueFound("covers", lane, `SELECT series FROM files GROUP BY series HAVING SUM(kind = 'chapter') >= ?
+		AND SUM(kind = 'chapter') <> ifnull((SELECT chapters FROM suggestions s WHERE s.series = files.series), -1)
+		ORDER BY series`, Params{}, a.Settings().PerVolume)
+}
+
+// queueFound queues a job for the paths a query finds, if there are any.
+func (a *App) queueFound(kind, lane, query string, p Params, args ...any) (int, error) {
+	rows, err := a.db.Query(query, args...)
+	if err != nil {
+		return 0, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var p string
+		if err := rows.Scan(&p); err != nil {
+			return 0, err
+		}
+		items = append(items, p)
+	}
+	if err := rows.Err(); err != nil || len(items) == 0 {
+		return 0, err
+	}
+	rows.Close()
+	_, err = a.enqueue(kind, lane, labelOf(items), items, p)
+	return len(items), err
 }
 
 // findCovers looks for the covers of volumes among the chapters of a series.

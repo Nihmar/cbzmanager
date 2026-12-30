@@ -244,3 +244,22 @@ func TestLibrariesMustNotOverlap(t *testing.T) {
 		t.Errorf("a folder around a library: %v", err)
 	}
 }
+
+// A share that is mounted later must not keep the server from starting.
+func TestKnownLibraryMayBeOffline(t *testing.T) {
+	a, root := testLibrary(t)
+	mustScan(t, a)
+	if err := os.Rename(root, root+"-away"); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Rename(root+"-away", root)
+	if err := a.addLibrary(root); err != nil {
+		t.Errorf("a remembered library: %v", err)
+	}
+	if _, err := a.Scan(); err == nil {
+		t.Error("the scan should say that the library is missing")
+	}
+	if s, _ := a.Series(); len(s) != 2 {
+		t.Errorf("the index must stay: %+v", s)
+	}
+}

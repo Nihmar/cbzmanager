@@ -84,8 +84,8 @@ func run(libraries, allow []string, data, listen, password string) error {
 		return fmt.Errorf("another cbzmanager is using %s", a.dataDir)
 	}
 	for _, l := range libraries {
-		if err := a.addLibrary(l); err != nil {
-			return err
+		if err := a.addLibrary(l); err != nil { // no reason to do without the rest
+			log.Printf("library %s: %v", l, err)
 		}
 	}
 	auth, generated, err := newAuth(a.db, password)

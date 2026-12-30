@@ -150,11 +150,7 @@ type client struct {
 
 func newClient(t *testing.T, a *App) *client {
 	t.Helper()
-	auth, _, err := newAuth(a.db, "test password")
-	if err != nil {
-		t.Fatal(err)
-	}
-	auth.failDelay = 0
+	auth := &Auth{hash: []byte("any key")} // deriving one takes a while
 	w := httptest.NewRecorder()
 	auth.setCookie(w, time.Hour)
 	cookie, _, _ := strings.Cut(w.Header().Get("Set-Cookie"), ";")

@@ -205,6 +205,9 @@ func (a *App) addLibrary(dir string) error {
 	if err != nil {
 		return err
 	}
+	if slices.Contains(a.Settings().Libraries, dir) {
+		return nil // its disk may not be mounted yet
+	}
 	if st, err := os.Stat(dir); err != nil {
 		return err
 	} else if !st.IsDir() {
@@ -214,14 +217,10 @@ func (a *App) addLibrary(dir string) error {
 		return errors.New("the data folder must be outside the library")
 	}
 	// The index has one row per file: two libraries would fight over it.
-	if slices.ContainsFunc(a.Settings().Libraries, func(l string) bool { return l != dir && (inside(l, dir) || inside(dir, l)) }) {
+	if slices.ContainsFunc(a.Settings().Libraries, func(l string) bool { return inside(l, dir) || inside(dir, l) }) {
 		return userError("nestedlibrary")
 	}
-	return a.update(func(s *Settings) {
-		if !slices.Contains(s.Libraries, dir) {
-			s.Libraries = append(s.Libraries, dir)
-		}
-	})
+	return a.update(func(s *Settings) { s.Libraries = append(s.Libraries, dir) })
 }
 
 func (a *App) removeLibrary(dir string) error {

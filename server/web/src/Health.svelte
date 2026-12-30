@@ -40,6 +40,16 @@
 
 {#if data}
   <div class="body col">
+    {#if data.deep < data.total}
+      <div class="check-up">
+        <progress max={data.total} value={data.deep} aria-label={t('checkedDeep')}></progress>
+        <p class="muted small">
+          {#if !data.night.on}{t('nightOff')} <a href={link('settings')}>{t('settings')}</a>
+          {:else if data.night.nights}{t('lastNight')} {count(data.night.last, 'file', 'files')}. {t('nightsLeft')} {count(data.night.nights, 'night', 'nights')}.
+          {:else}{t('nightStarts')} {data.night.from}:00.{/if}
+        </p>
+      </div>
+    {/if}
     <div class="row wrap">
       {#each kinds as k (k)}
         <button class="filter" aria-pressed={tab === k} onclick={() => (tab = k)}>{t('issue_' + k)} {num(data.issues[k].count)}</button>
@@ -93,5 +103,6 @@
 <style>
   .scroll { overflow-x: auto; }
   .name { overflow-wrap: anywhere; min-width: 180px; }
+  .check-up progress { width: 100%; height: 6px; }
   .off { opacity: 0.55; }
 </style>

@@ -601,6 +601,9 @@ func (a *App) runItem(ctx context.Context, j *Job, l *live, op operation, cores 
 	if _, err := a.db.Exec(`UPDATE job_items SET state = ?, result = ? WHERE job = ? AND n = ?`, state, string(js), j.ID, i.n); err != nil {
 		log.Printf("jobs: %v", err)
 	}
+	if j.Lane == "night" && j.Kind == "validate" && res.Note != "checked" {
+		a.countNight(time.Now())
+	}
 }
 
 // codeOf names an error for the interface.
@@ -619,13 +622,7 @@ func codeOf(err error) string {
 // nightTime reports whether unattended work may run now: in the night hours,
 // and not while the user's own jobs are running.
 func (a *App) nightTime(now time.Time) bool {
-	s := a.Settings()
-	h := now.Hour()
-	in := s.NightFrom == s.NightTo || h >= s.NightFrom && h < s.NightTo
-	if s.NightFrom > s.NightTo {
-		in = h >= s.NightFrom || h < s.NightTo
-	}
-	if !in {
+	if !a.Settings().night(now) {
 		return false
 	}
 	var busy bool

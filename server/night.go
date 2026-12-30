@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"log"
 	"path/filepath"
 	"slices"
 	"time"
@@ -10,7 +11,51 @@ import (
 // Night work reads and suggests; it never changes a file.
 const nightSchema = `
 -- Volumes recognised by their covers; valid while the series has that many chapters.
-CREATE TABLE IF NOT EXISTS suggestions (series TEXT PRIMARY KEY, chapters INTEGER NOT NULL, sizes TEXT NOT NULL);`
+CREATE TABLE IF NOT EXISTS suggestions (series TEXT PRIMARY KEY, chapters INTEGER NOT NULL, sizes TEXT NOT NULL);
+-- How many files each night managed to check.
+CREATE TABLE IF NOT EXISTS nights (day TEXT PRIMARY KEY, checked INTEGER NOT NULL) WITHOUT ROWID;`
+
+// night reports whether now is in the hours for unattended work.
+func (s Settings) night(now time.Time) bool {
+	h := now.Hour()
+	if s.NightFrom > s.NightTo {
+		return h >= s.NightFrom || h < s.NightTo
+	}
+	return s.NightFrom == s.NightTo || h >= s.NightFrom && h < s.NightTo
+}
+
+// nightOf names a night: the same before and after midnight.
+func nightOf(now time.Time) string { return now.Add(-12 * time.Hour).Format(time.DateOnly) }
+
+func (a *App) countNight(now time.Time) {
+	if _, err := a.db.Exec(`INSERT INTO nights VALUES (?, 1) ON CONFLICT DO UPDATE SET checked = checked + 1`, nightOf(now)); err != nil {
+		log.Print(err)
+	}
+}
+
+// NightCheck says how the complete check of the library is going.
+type NightCheck struct {
+	On     bool `json:"on"`
+	From   int  `json:"from"`
+	Last   int  `json:"last"`   // files checked in the last finished night
+	Nights int  `json:"nights"` // still needed at that pace; 0: nobody knows yet
+}
+
+func (a *App) nightCheck(now time.Time, left int) (n NightCheck, err error) {
+	s := a.Settings()
+	n = NightCheck{On: s.NightCheck, From: s.NightFrom}
+	current := ""
+	if s.night(now) {
+		current = nightOf(now) // not over: it would look slower than it is
+	}
+	var some, sum int
+	err = a.db.QueryRow(`SELECT COUNT(*), ifnull(SUM(checked), 0), ifnull(MAX(CASE nr WHEN 1 THEN checked END), 0) FROM
+		(SELECT checked, ROW_NUMBER() OVER (ORDER BY day DESC) nr FROM nights WHERE day <> ?) WHERE nr <= 7`, current).Scan(&some, &sum, &n.Last)
+	if sum > 0 {
+		n.Nights = (left*some + sum - 1) / sum
+	}
+	return n, err
+}
 
 // nightly queues the analysis of the night, once per night. What is not done
 // by the morning waits for the next one.
@@ -19,7 +64,7 @@ func (a *App) nightly(now time.Time) error {
 	if !s.NightCheck && !s.NightCovers || !a.nightTime(now) {
 		return nil
 	}
-	night := now.Add(-12 * time.Hour).Format(time.DateOnly) // the same before and after midnight
+	night := nightOf(now)
 	var skip bool
 	err := a.db.QueryRow(`SELECT EXISTS (SELECT 1 FROM meta WHERE key = 'night' AND value = ?)
 		OR EXISTS (SELECT 1 FROM jobs WHERE lane = 'night' AND state NOT IN ('done', 'cancelled'))`, night).Scan(&skip)

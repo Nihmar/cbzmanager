@@ -137,6 +137,8 @@ export const words = {
   // Health and trash.
   checkedDeep: ['checked completely', 'controllati a fondo'], checkedQuick: ['checked quickly', 'controllati in fretta'], validateAll: ['Validate everything now', 'Valida tutto adesso'], validateNight: ['Validate at night', 'Valida di notte'],
   issue_damaged: ['Damaged', 'Corrotti'], issue_backup: ['Old backups', 'Vecchi backup'], issue_names: ['Names to fix', 'Nomi da sistemare'], issue_cbr: ['CBR', 'CBR'], issue_wide: ['Double covers', 'Copertine doppie'], issue_merge: ['Chapters to merge', 'Capitoli da unire'],
+  nightOff: ['The check at night is switched off:', 'Il controllo notturno è spento:'], nightStarts: ['The rest will be checked at night, from', 'Il resto verrà controllato di notte, dalle'],
+  lastNight: ['Last night:', 'La scorsa notte:'], nightsLeft: ['The rest needs about', 'Per il resto servono circa'], night: ['night', 'notte'], nights: ['nights', 'notti'],
   issue_gaps: ['Missing numbers', 'Numeri mancanti'], issue_copies: ['Possible copies', 'Possibili doppioni'],
   hint_gaps: ['Numbers missing between the first and the last file of a series. Ignore the series you keep incomplete on purpose.', 'Numeri che mancano tra il primo e l’ultimo file di una serie. Ignora le serie che tieni incomplete per scelta.'],
   hint_copies: ['The same chapter twice, or files of exactly the same size. Look at them before you remove one.', 'Lo stesso capitolo due volte, o file grandi uguali fino all’ultimo byte. Guardali prima di toglierne uno.'],

@@ -343,3 +343,51 @@ func TestForgetWaitsForTheEnd(t *testing.T) {
 		t.Errorf("%+v", j)
 	}
 }
+
+func TestNightsLeft(t *testing.T) {
+	a, files := queueFixture(t, 3)
+	mustScan(t, a)
+	at := func(day, hour int) time.Time { return time.Date(2030, 1, day, hour, 30, 0, 0, time.Local) }
+	a.update(func(s *Settings) { s.NightFrom, s.NightTo = 1, 7 })
+	see := func(now time.Time, want NightCheck) {
+		t.Helper()
+		if n, err := a.nightCheck(now, 100); err != nil || n != want {
+			t.Errorf("got %+v, want %+v (%v)", n, want, err)
+		}
+	}
+	see(at(2, 3), NightCheck{On: true, From: 1})
+	for range 30 {
+		a.countNight(at(2, 3))
+	}
+	see(at(2, 4), NightCheck{On: true, From: 1}) // not over yet
+	see(at(2, 9), NightCheck{true, 1, 30, 4})
+	for range 10 {
+		a.countNight(at(3, 2))
+	}
+	see(at(3, 6), NightCheck{true, 1, 30, 4})
+	see(at(3, 20), NightCheck{true, 1, 10, 5})
+	a.db.Exec(`DELETE FROM nights`)
+
+	// Only what was really read at night counts.
+	a.update(func(s *Settings) { s.NightFrom, s.NightTo = 0, 0 })
+	defer startLanes(t, a, "user", "night")()
+	for _, lane := range []string{"user", "night", "night"} {
+		id, err := a.addJob("validate", lane, files[:2], Params{Deep: true, Force: lane == "night" && a.checked() == 0})
+		if err != nil {
+			t.Fatal(err)
+		}
+		waitJob(t, a, id)
+	}
+	if n := a.checked(); n != 2 {
+		t.Errorf("%d files counted", n)
+	}
+	n := newClient(t, a).do("GET", "health", nil, "", 200)["night"].(map[string]any)
+	if n["on"] != true {
+		t.Errorf("%v", n)
+	}
+}
+
+func (a *App) checked() (n int) {
+	a.db.QueryRow(`SELECT ifnull(SUM(checked), 0) FROM nights`).Scan(&n)
+	return n
+}

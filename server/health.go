@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 )
 
 // What the user does not want to hear about again, by kind of issue.
@@ -232,6 +233,10 @@ func (a *App) health() (any, error) {
 	var total, quick, deep int
 	err := a.db.QueryRow(`SELECT COUNT(*), ifnull(SUM(depth = 'quick'), 0), ifnull(SUM(depth = 'deep'), 0)
 		FROM files LEFT JOIN info USING (path)`).Scan(&total, &quick, &deep)
-	return map[string]any{"total": total, "quick": quick, "deep": deep, "issues": out,
+	if err != nil {
+		return nil, err
+	}
+	night, err := a.nightCheck(time.Now(), total-deep)
+	return map[string]any{"night": night, "total": total, "quick": quick, "deep": deep, "issues": out,
 		"libraries": a.Settings().Libraries, "sep": string(filepath.Separator)}, err
 }

@@ -167,7 +167,8 @@ func (a *App) routes(api *http.ServeMux, auth *Auth) {
 		if !inLibrary && len(files) > 0 {
 			a.remember(p)
 		}
-		return map[string]any{"name": filepath.Base(p), "path": p, "files": files, "dirs": dirs, "inLibrary": inLibrary}, nil
+		direction, err := a.direction(a.seriesDir(filepath.Join(p, "x")))
+		return map[string]any{"name": filepath.Base(p), "path": p, "files": files, "dirs": dirs, "inLibrary": inLibrary, "direction": direction}, err
 	}))
 	api.HandleFunc("GET /api/browse", reply(func(r *http.Request) (any, error) { return a.browse(r.URL.Query().Get("path")) }))
 	api.HandleFunc("GET /api/archive", reply(func(r *http.Request) (any, error) {
@@ -502,7 +503,11 @@ func (a *App) describe(p string) (any, error) {
 		return nil, err
 	}
 	pages := []archivePage{}
+	var direction Direction
 	if ar, err := openArchive(p); err == nil {
+		if direction, err = a.directionOf(p, ar); err != nil {
+			log.Printf("direction of %s: %v", p, err)
+		}
 		for _, e := range ar.pages() {
 			pages = append(pages, archivePage{strings.ToValidUTF8(e.name, "?"), e.size})
 		}
@@ -528,6 +533,7 @@ func (a *App) describe(p string) (any, error) {
 		"file":  FileInfo{filepath.Base(p), p, kind, number, st.Size(), etagOf(st), false, read, info},
 		"dir":   filepath.Dir(p),
 		"pages": pages, "prev": prev, "next": next, "readonly": isCBR(p),
+		"direction": direction,
 	}, nil
 }
 
@@ -611,6 +617,7 @@ func newHandler(app *App, a *Auth) http.Handler {
 	app.routes(api, a)
 	app.editRoutes(api)
 	app.readingRoutes(api)
+	app.directionRoutes(api)
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {

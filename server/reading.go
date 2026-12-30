@@ -16,6 +16,7 @@ import (
 const readingSchema = `
 CREATE TABLE IF NOT EXISTS reading (
   path TEXT PRIMARY KEY, page INTEGER NOT NULL, pages INTEGER NOT NULL, -- page counts from 0
+  part REAL NOT NULL,    -- of the page, from 0 to 1: a strip is many screens high
   done INTEGER NOT NULL, -- read to the end at least once
   time INTEGER NOT NULL  -- unix milliseconds; 0: not to be continued
 ) WITHOUT ROWID;
@@ -23,9 +24,10 @@ CREATE INDEX IF NOT EXISTS reading_time ON reading(time);`
 
 // Reading is how far one file was read.
 type Reading struct {
-	Page  int  `json:"page"`
-	Pages int  `json:"pages"`
-	Done  bool `json:"done"`
+	Page  int     `json:"page"`
+	Pages int     `json:"pages"`
+	Part  float64 `json:"part"`
+	Done  bool    `json:"done"`
 }
 
 func (r Reading) ended() bool { return r.Page+1 >= r.Pages }
@@ -59,21 +61,19 @@ func sortReading(names []string) {
 }
 
 func (a *App) saveReading(p string, r Reading) error {
-	if r.Pages < 1 || r.Page < 0 || r.Page >= r.Pages {
+	if r.Pages < 1 || r.Page < 0 || r.Page >= r.Pages || r.Part < 0 || r.Part > 1 {
 		return userError("badrequest")
 	}
-	_, err := a.db.Exec(`INSERT INTO reading VALUES (?1, ?2, ?3, ?4, ?5)
-		ON CONFLICT DO UPDATE SET page = ?2, pages = ?3, done = max(done, ?4), time = ?5`,
-		p, r.Page, r.Pages, r.ended(), time.Now().UnixMilli())
+	_, err := a.db.Exec(`INSERT INTO reading VALUES (?1, ?2, ?3, ?6, ?4, ?5)
+		ON CONFLICT DO UPDATE SET page = ?2, pages = ?3, part = ?6, done = max(done, ?4), time = ?5`,
+		p, r.Page, r.Pages, r.ended(), time.Now().UnixMilli(), r.Part)
 	return err
 }
 
 // readings are those of the files in dir.
 func (a *App) readings(dir string) (map[string]*Reading, error) {
-	from := filepath.Join(dir, "x")
-	from = from[:len(from)-1] // with the separator
-	to := from[:len(from)-1] + string(rune(filepath.Separator+1))
-	rows, err := a.db.Query(`SELECT path, page, pages, done FROM reading WHERE path > ? AND path < ?`, from, to)
+	from, to := below(dir)
+	rows, err := a.db.Query(`SELECT path, page, pages, part, done FROM reading WHERE path > ? AND path < ?`, from, to)
 	if err != nil {
 		return nil, err
 	}
@@ -82,7 +82,7 @@ func (a *App) readings(dir string) (map[string]*Reading, error) {
 	for rows.Next() {
 		var p string
 		r := &Reading{}
-		if err := rows.Scan(&p, &r.Page, &r.Pages, &r.Done); err != nil {
+		if err := rows.Scan(&p, &r.Page, &r.Pages, &r.Part, &r.Done); err != nil {
 			return nil, err
 		}
 		out[p] = r
@@ -101,8 +101,8 @@ func (a *App) mark(paths []string, state string) error {
 		paths[i] = p
 	}
 	q := map[string]string{
-		"read": `INSERT INTO reading VALUES (?1, 0, 1, 1, CAST(unixepoch('subsec') * 1000 AS INTEGER))
-			ON CONFLICT DO UPDATE SET page = pages - 1, done = 1, time = CAST(unixepoch('subsec') * 1000 AS INTEGER)`,
+		"read": `INSERT INTO reading VALUES (?1, 0, 1, 0, 1, CAST(unixepoch('subsec') * 1000 AS INTEGER))
+			ON CONFLICT DO UPDATE SET page = pages - 1, part = 0, done = 1, time = CAST(unixepoch('subsec') * 1000 AS INTEGER)`,
 		"unread": `DELETE FROM reading WHERE path = ?`,
 		"hidden": `UPDATE reading SET time = 0 WHERE path IN (SELECT path FROM files WHERE series = (SELECT series FROM files WHERE path = ?))`,
 	}[state]
@@ -213,7 +213,7 @@ func (a *App) goOn(series, last string) (*Continue, error) {
 
 func (a *App) reading(p string) (*Reading, error) {
 	r := &Reading{}
-	err := a.db.QueryRow(`SELECT page, pages, done FROM reading WHERE path = ?`, p).Scan(&r.Page, &r.Pages, &r.Done)
+	err := a.db.QueryRow(`SELECT page, pages, part, done FROM reading WHERE path = ?`, p).Scan(&r.Page, &r.Pages, &r.Part, &r.Done)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}

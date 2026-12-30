@@ -1,6 +1,7 @@
 <script>
   import { untrack } from 'svelte'
   import { api, app, ask, attempt, base, go, link, live, shortName, url } from './app.svelte.js'
+  import Direction from './Direction.svelte'
   import Header from './Header.svelte'
   import Icon from './Icon.svelte'
   import { count, num, size, t } from './i18n.svelte.js'
@@ -53,6 +54,8 @@
   let chosen = $derived(files.filter((f) => sel.has(f.path)))
   let total = $derived(files.reduce((n, f) => n + f.size, 0))
 
+  // The front of a flat jacket depends on the direction.
+  let front = $derived((folder?.direction.chosen || folder?.direction.found) === 'ltr' ? 'l' : '')
   const label = (f) => shortName(f.name, folder.name)
 
   const open = (f) => go('archive', { path: f.path })
@@ -128,6 +131,7 @@
   sub={folder && `${path} · ${count(files.length, 'archive', 'archives')} · ${size(total)}`}
 >
   {#if files.some((f) => f.kind === 'chapter' && !isCbr(f))}<a class="button primary" href={link('merge', { path })}><Icon name="merge" /> {t('mergeTitle')}</a>{/if}
+  {#if folder && files.length}<Direction {path} value={folder.direction} onchange={() => load(path)} />{/if}
   <button class="icon" onclick={() => load(path)} title={t('refresh') + ' (F5)'} aria-label={t('refresh')}><Icon name="rev" /></button>
 </Header>
 
@@ -167,7 +171,7 @@
       <ul>
         {#each list as f (f.path)}
           <Tile
-            src={url('thumb', { path: f.path, n: -1, v: f.etag })}
+            src={url('thumb', { path: f.path, n: -1, v: f.etag + front })}
             label={label(f)} title={f.name}
             note={isCbr(f) ? t('readonlyCbr') : f.pending ? '…' : `${num(f.pages)} ${t('pagesShort')}`}
             badge={f.problems.length ? t('damaged') : isCbr(f) ? 'CBR' : ''} bad={f.problems.length > 0}

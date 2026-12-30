@@ -164,18 +164,21 @@ func studioRange(src *image.NYCbCrA) *image.NRGBA {
 }
 
 // frontCover narrows a landscape first page, normally a jacket scanned flat, to
-// its front: the part left of the spine, which sits in the middle whether or
-// not the flaps were scanned too.
-// ponytail: assumes right-to-left books; western jackets have the front on the
-// right, so this needs a per-series reading direction once there is one.
-func frontCover(b image.Rectangle) image.Rectangle {
+// its front: the part beside the spine, which sits in the middle whether or
+// not the flaps were scanned too. The front is left of it in books read from
+// right to left.
+func frontCover(b image.Rectangle, direction string) image.Rectangle {
 	w, h := b.Dx(), b.Dy()
 	if w <= h {
 		return b
 	}
 	cover, halfSpine := h*300/440, h*4/100
 	left := max(0, w/2-halfSpine-cover)
-	return image.Rect(b.Min.X+left, b.Min.Y, b.Min.X+min(w, left+cover), b.Max.Y)
+	r := image.Rect(b.Min.X+left, b.Min.Y, b.Min.X+min(w, left+cover), b.Max.Y)
+	if direction == leftToRight {
+		return image.Rect(b.Min.X+b.Max.X-r.Max.X, r.Min.Y, b.Min.X+b.Max.X-r.Min.X, r.Max.Y)
+	}
+	return r
 }
 
 func scale(src image.Image, r image.Rectangle, w, h int) *image.RGBA {
@@ -183,6 +186,26 @@ func scale(src image.Image, r image.Rectangle, w, h int) *image.RGBA {
 	draw.Draw(dst, dst.Bounds(), image.NewUniform(color.White), image.Point{}, draw.Src)
 	draw.CatmullRom.Scale(dst, dst.Bounds(), src, r, draw.Over, nil)
 	return dst
+}
+
+// liveliest cuts a cover out of a long strip, where there is most to see: many
+// begin with a blank stretch.
+func liveliest(m *image.RGBA) *image.RGBA {
+	w, h := m.Rect.Dx(), m.Rect.Dx()*440/300
+	best, top := -1.0, 0
+	for y := 0; y+h <= m.Rect.Dy(); y += h / 4 {
+		var n, sum, squares float64
+		for i := y * m.Stride; i < (y+h)*m.Stride; i += 4 * 7 {
+			l := float64(m.Pix[i]) + float64(m.Pix[i+1]) + float64(m.Pix[i+2])
+			n, sum, squares = n+1, sum+l, squares+l*l
+		}
+		if v := squares/n - sum/n*sum/n; v > best {
+			best, top = v, y
+		}
+	}
+	out := image.NewRGBA(image.Rect(0, 0, w, h))
+	draw.Draw(out, out.Rect, m, image.Pt(0, top), draw.Src)
+	return out
 }
 
 func shrink(src image.Image, r image.Rectangle) *image.RGBA {
@@ -255,9 +278,16 @@ func (a *App) Thumb(p string, page int) ([]byte, error) {
 	}
 	r := m.Bounds()
 	if page == coverPage {
-		r = frontCover(r)
+		d, err := a.direction(a.seriesDir(p))
+		if err != nil {
+			return nil, err
+		}
+		r = frontCover(r, d.use())
 	}
 	small := shrink(m, r)
+	if page == coverPage && r.Dy() > r.Dx()*22/10 {
+		small = liveliest(small)
+	}
 	if page == coverPage {
 		info.Wide, info.Cover = 0, 0
 		if m.Bounds().Dx() > m.Bounds().Dy() {
@@ -283,6 +313,10 @@ func (a *App) Thumb(p string, page int) ([]byte, error) {
 const maxThumbs = 60_000 // about 2 GB
 
 func (a *App) pruneThumbs() error {
+	// Covers of strips were once kept whole: no other is this large.
+	if _, err := a.db.Exec(`DELETE FROM thumbs WHERE page = -1 AND length(jpeg) > 200000`); err != nil {
+		return err
+	}
 	_, err := a.db.Exec(`DELETE FROM thumbs WHERE rowid IN (
 		SELECT rowid FROM thumbs WHERE page <> -1 ORDER BY rowid DESC LIMIT -1 OFFSET ?)`, maxThumbs)
 	return err

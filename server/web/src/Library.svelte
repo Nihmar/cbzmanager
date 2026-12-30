@@ -29,6 +29,7 @@
     load()
   }
 
+  const coverOf = (s) => url('cover', { path: s.path, v: s.modified + (s.ltr ? 'l' : '') })
   async function hide(c) {
     if (await attempt(() => api('POST', 'reading', {}, { paths: [c.path], state: 'hidden' }))) going = going.filter((x) => x !== c)
   }
@@ -91,7 +92,7 @@
         {#each going as c (c.series)}
           <li>
             <a href={link('read', { path: c.path })} title={c.name}>
-              <Picture src={url('thumb', { path: c.path, n: -1, v: c.etag })}>
+              <Picture src={coverOf(data.series.find((s) => s.path === c.series) ?? { path: c.series })}>
                 {#if c.page}<progress max={c.pages} value={c.page + 1} aria-label={t('page')}></progress>{/if}
               </Picture>
               <div class="name">{base(c.series)}</div>
@@ -117,7 +118,7 @@
     {#each shown as s (s.path)}
       <li>
         <a href={link('folder', { path: s.path })} title={s.name}>
-          <Picture src={url('cover', { path: s.path, v: s.modified })}>
+          <Picture src={coverOf(s)}>
             <span class="badges">
               {#if s.bad}<span class="badge bad">{num(s.bad)} {t('damaged')}</span>
               {:else if filters.merge(s)}<span class="badge">{t('toMerge')}</span>{/if}

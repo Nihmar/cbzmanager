@@ -139,6 +139,8 @@ export const words = {
   issue_damaged: ['Damaged', 'Corrotti'], issue_backup: ['Old backups', 'Vecchi backup'], issue_names: ['Names to fix', 'Nomi da sistemare'], issue_cbr: ['CBR', 'CBR'], issue_wide: ['Double covers', 'Copertine doppie'], issue_merge: ['Chapters to merge', 'Capitoli da unire'],
   continue: ['Continue reading', 'Continua a leggere'], hideThis: ['Take out of this list', 'Togli da questo elenco'], alreadyRead: ['Read', 'Letto'],
   markRead: ['Mark as read', 'Segna come letto'], markUnread: ['Mark as not read', 'Segna come non letto'],
+  direction: ['Reading direction', 'Senso di lettura'], dir_rtl: ['right to left', 'da destra a sinistra'], dir_ltr: ['left to right', 'da sinistra a destra'], dir_vertical: ['vertical strip', 'striscia verticale'],
+  twoPages: ['Two pages', 'Due pagine'], theEnd: ['There is nothing after this.', 'Non c’è altro dopo questo.'],
   nightOff: ['The check at night is switched off:', 'Il controllo notturno è spento:'], nightStarts: ['The rest will be checked at night, from', 'Il resto verrà controllato di notte, dalle'],
   lastNight: ['Last night:', 'La scorsa notte:'], nightsLeft: ['The rest needs about', 'Per il resto servono circa'], night: ['night', 'notte'], nights: ['nights', 'notti'],
   issue_gaps: ['Missing numbers', 'Numeri mancanti'], issue_copies: ['Possible copies', 'Possibili doppioni'],

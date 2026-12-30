@@ -68,7 +68,7 @@ export const words = {
   running: ['Running', 'In corso'], queue: ['Queue', 'In coda'], finished: ['Finished', 'Finite'], noJobs: ['Nothing is running.', 'Nessuna attività in corso.'],
   state_running: ['running', 'in corso'], state_queued: ['queued', 'in coda'], state_paused: ['paused', 'in pausa'], state_done: ['finished', 'finita'], state_cancelled: ['cancelled', 'annullata'],
   waitingNight: ['waits for the night hours', 'aspetta le ore notturne'], job_validate: ['Validation', 'Validazione'], job_webp: ['WebP conversion', 'Conversione WebP'], job_cbr: ['CBR to CBZ', 'Da CBR a CBZ'],
-  job_rename: ['File renaming', 'Rinomina file'], renameAll: ['Rename files', 'Rinomina file'], seriesName: ['Name of the series', 'Nome della serie'],
+  version: ['Version', 'Versione'], job_rename: ['File renaming', 'Rinomina file'], renameAll: ['Rename files', 'Rinomina file'], seriesName: ['Name of the series', 'Nome della serie'],
   keepTitles: ['Keep the titles', 'Mantieni i titoli'], keepTitlesHint: ['Without them the files can be merged into volumes, but the titles are lost', 'Senza, i file si possono unire in volumi, ma i titoli si perdono'],
   newNames: ['New names', 'Nomi nuovi'], namesSame: ['Named well already', 'Già a posto'], namesUnknown: ['Not understood, left as they are', 'Non riconosciuti, restano così'],
   namesConflict: ['Left as they are: the new name is taken', 'Restano così: il nome nuovo è già usato'], was: ['was', 'era'], undoNames: ['Give the old names back', 'Ripristina i nomi di prima'],

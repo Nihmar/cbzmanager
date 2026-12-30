@@ -3,7 +3,7 @@ import { errorText, t } from './i18n.svelte.js'
 export const app = $state({ login: false, offline: false, toast: null, question: null, route: parse() })
 
 // What the server is doing, pushed by it: see follow().
-export const live = $state({ changes: 0, scanning: false, bad: 0, active: [], recent: [] })
+export const live = $state({ version: '', changes: 0, scanning: false, bad: 0, active: [], recent: [] })
 
 let events
 export function follow() {

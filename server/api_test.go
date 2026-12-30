@@ -224,7 +224,7 @@ func TestJobAndTrashEndpoints(t *testing.T) {
 	if v := c.do("GET", "job", with("id", id, "all", "1"), "", 200); len(v["items"].([]any)) != 4 {
 		t.Errorf("%v", v)
 	}
-	if v := c.do("GET", "status", nil, "", 200); len(v["recent"].([]any)) != 1 || len(v["active"].([]any)) != 0 {
+	if v := c.do("GET", "status", nil, "", 200); v["version"] != version || len(v["recent"].([]any)) != 1 || len(v["active"].([]any)) != 0 {
 		t.Errorf("%v", v)
 	}
 	c.do("GET", "job", with("id", "99"), "", 404)

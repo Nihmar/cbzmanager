@@ -59,6 +59,7 @@
           <progress max={j.counts.total} value={j.counts.ok + j.counts.skipped + j.counts.errors}></progress>
         </a>
       {/if}
+      {#if live.version}<p class="version muted small">{t('version')} {live.version}</p>{/if}
     </nav>
     <main><Page /></main>
   </div>
@@ -81,6 +82,8 @@
   .count.bad { background: var(--error); color: var(--on-error); }
   nav .job { margin-top: auto; flex-direction: column; align-items: stretch; gap: 6px; padding: 10px 12px; background: var(--raised); }
   .job span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .version { margin: auto 0 0; padding: 6px 12px 0; }
+  .job + .version { margin-top: 0; }
   progress { width: 100%; height: 6px; }
   main { min-width: 0; display: flex; flex-direction: column; }
   .offline { padding: 10px 24px; background: var(--raised); }
@@ -92,6 +95,6 @@
     .shell { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
     .shell > nav { z-index: 10; height: auto; flex-direction: row; align-items: center; padding: 8px 12px; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--line); }
     nav .brand { padding: 0 6px; font-size: 0; gap: 0; }
-    .label, nav .job { display: none; }
+    .label, nav .job, .version { display: none; }
   }
 </style>

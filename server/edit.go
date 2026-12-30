@@ -83,6 +83,12 @@ func (a *App) storePicture(path string, data []byte) (Picture, error) {
 	if err != nil {
 		return Picture{}, userError("notimage")
 	}
+	if format == "avif" { // few comic readers know it
+		if data, err = a.fromAVIF(data); err != nil {
+			return Picture{}, err
+		}
+		return a.storePicture(path, data)
+	}
 	r, err := a.db.Exec(`INSERT INTO pictures (path, time, data) VALUES (?, ?, ?)`, path, time.Now().Unix(), data)
 	if err != nil {
 		return Picture{}, err
@@ -92,6 +98,15 @@ func (a *App) storePicture(path string, data []byte) (Picture, error) {
 		cfg.Width, cfg.Height = cfg.Height, cfg.Width
 	}
 	return Picture{id, extOf(format), len(data), cfg.Width, cfg.Height}, nil
+}
+
+func (a *App) fromAVIF(data []byte) ([]byte, error) {
+	defer a.cpu.acquire(1)()
+	pages, err := Change{}.apply(data, a.Settings().Quality)
+	if err != nil {
+		return nil, err
+	}
+	return pages[0], nil
 }
 
 func extOf(format string) string {
@@ -122,11 +137,15 @@ func (a *App) changePage(path string, p Page, c Change) ([]Picture, error) {
 	return out, nil
 }
 
-// apply returns the changed page, or its pieces, in the format it had.
+// apply returns the changed page, or its pieces, in the format it had, or in
+// WebP when it was AVIF.
 func (c Change) apply(data []byte, quality int) ([][]byte, error) {
 	src, format, err := decode(data)
 	if err != nil {
 		return nil, userError(errText(err))
+	}
+	if format == "avif" {
+		format = "webp"
 	}
 	b := src.Bounds()
 	w, h := b.Dx(), b.Dy()

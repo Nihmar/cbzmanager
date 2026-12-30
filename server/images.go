@@ -10,8 +10,10 @@ import (
 	_ "image/gif"
 	"image/jpeg"
 	_ "image/png"
+	"io"
 	"os"
 
+	"github.com/gen2brain/avif"   // like webp: the system library, else embedded
 	_ "github.com/gen2brain/webp" // system libwebp when present, else embedded
 	_ "golang.org/x/image/bmp"
 	"golang.org/x/image/draw"
@@ -41,7 +43,12 @@ func decode(page []byte) (image.Image, string, error) {
 	if cfg.Width <= 0 || cfg.Height <= 0 || float64(cfg.Width)*float64(cfg.Height) > maxPixels {
 		return nil, "", fmt.Errorf("impossible size: %dx%d", cfg.Width, cfg.Height)
 	}
-	m, _, err := image.Decode(bytes.NewReader(page))
+	var m image.Image
+	if format == "avif" {
+		m, err = decodeAVIF(page)
+	} else {
+		m, _, err = image.Decode(bytes.NewReader(page))
+	}
 	if y, ok := m.(*image.NYCbCrA); ok && format == "webp" {
 		m = studioRange(y)
 	}
@@ -49,6 +56,30 @@ func decode(page []byte) (image.Image, string, error) {
 		m = upright(m, orientation(page))
 	}
 	return m, format, err
+}
+
+// decodeAVIF makes up for what the library does with damaged files: half a file
+// passes for a whole one, or makes it panic.
+func decodeAVIF(page []byte) (m image.Image, err error) {
+	for b := page; len(b) >= 8; { // the boxes the file is made of
+		n := uint64(binary.BigEndian.Uint32(b))
+		if n == 0 { // up to the end
+			break
+		}
+		if n == 1 && len(b) >= 16 {
+			n = binary.BigEndian.Uint64(b[8:])
+		}
+		if n < 8 || n > uint64(len(b)) {
+			return nil, io.ErrUnexpectedEOF
+		}
+		b = b[n:]
+	}
+	defer func() {
+		if recover() != nil {
+			m, err = nil, avif.ErrDecode
+		}
+	}()
+	return avif.Decode(bytes.NewReader(page), avif.Options{AutoRotate: true})
 }
 
 // orientation says how a JPEG asks to be turned when shown (EXIF tag 274): 1 is

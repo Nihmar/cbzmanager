@@ -72,18 +72,17 @@ func findCovers(t *task, dir string) (Result, error) {
 		return Result{}, err
 	}
 	chapters := collectChapters(names, mainSeries(names, dir))
-	regular := 0
-	for _, n := range names {
-		if k, _ := classify(n); k == Chapter {
-			regular++
-		}
+	// Counted as nightly and health do, which includes the subfolders.
+	var known int
+	if err := t.db.QueryRow(`SELECT COUNT(*) FROM files WHERE series = ? AND kind = 'chapter'`, dir).Scan(&known); err != nil {
+		return Result{}, err
 	}
 	sizes := suggest(t.covers(t.ctx, dir, chapters))
 	if t.ctx.Err() != nil {
 		return Result{}, t.ctx.Err()
 	}
 	js, _ := json.Marshal(sizes)
-	if _, err := t.db.Exec(`INSERT OR REPLACE INTO suggestions VALUES (?, ?, ?)`, dir, regular, string(js)); err != nil {
+	if _, err := t.db.Exec(`INSERT OR REPLACE INTO suggestions VALUES (?, ?, ?)`, dir, known, string(js)); err != nil {
 		return Result{}, err
 	}
 	if sizes == nil {

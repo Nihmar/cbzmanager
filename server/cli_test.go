@@ -119,7 +119,7 @@ func TestNight(t *testing.T) {
 	root := t.TempDir()
 	a := testApp(t, root)
 	series(t, filepath.Join(root, "S"), 8)
-	writeCBZ(t, filepath.Join(root, "T", "T - 0001.cbz"), map[string]string{"1.png": photo(1)})
+	writeCBZ(t, filepath.Join(root, "S", "Extra", "S - 0009.cbz"), map[string]string{"1.png": photo(1)})
 	mustScan(t, a)
 	at := func(h int) time.Time { return time.Date(2030, 1, 2, h, 0, 0, 0, time.Local) }
 	count := func() (n int) { a.db.QueryRow(`SELECT COUNT(*) FROM jobs`).Scan(&n); return n }

@@ -41,7 +41,7 @@ CREATE TABLE IF NOT EXISTS info (
   path TEXT PRIMARY KEY, dir TEXT NOT NULL, etag TEXT NOT NULL,
   pages INTEGER NOT NULL, webp INTEGER NOT NULL, comicinfo INTEGER NOT NULL,
   wide  INTEGER NOT NULL DEFAULT -1, -- first page is a flat jacket; -1 unknown
-  cover INTEGER NOT NULL DEFAULT -1, -- first page looks like a volume cover
+  cover INTEGER NOT NULL DEFAULT -1, -- not used any more
   depth TEXT NOT NULL DEFAULT '',    -- '', 'quick' or 'deep'
   problems TEXT NOT NULL DEFAULT '[]'
 ) WITHOUT ROWID;

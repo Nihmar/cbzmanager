@@ -187,7 +187,7 @@ func (a *App) health() (any, error) {
 		"wide":    `SELECT files.path, '[]', 0, 0 FROM files JOIN info USING (path) WHERE wide = 1 AND kind = 'volume' ORDER BY files.path`,
 		"merge": `SELECT m.series, '[]', n, ifnull(json_array_length(sizes), 0)
 			FROM (SELECT series, SUM(kind = 'chapter') AS n FROM files GROUP BY series) m
-			LEFT JOIN suggestions s ON s.series = m.series AND s.chapters = n
+			LEFT JOIN suggested s ON s.series = m.series AND s.chapters = n
 			WHERE n >= ` + "(SELECT ifnull(json_extract((SELECT value FROM meta WHERE key = 'settings'), '$.perVolume'), 7))" + ` ORDER BY n DESC`,
 	}
 	out := map[string]issues{}

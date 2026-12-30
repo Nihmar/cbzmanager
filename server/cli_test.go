@@ -148,7 +148,7 @@ func TestNight(t *testing.T) {
 	if read(t, filepath.Join(root, "S", "S - 0001.cbz")) != before {
 		t.Error("night work changed a file")
 	}
-	a.db.Exec(`UPDATE suggestions SET sizes = '[4,4]'`)
+	a.db.Exec(`UPDATE suggested SET sizes = '[4,4]'`)
 	h, err := a.health()
 	if err != nil {
 		t.Fatal(err)

@@ -9,6 +9,7 @@ import (
 	"hash/crc32"
 	"image"
 	"image/color"
+	"image/draw"
 	"image/jpeg"
 	"image/png"
 	"io/fs"
@@ -475,7 +476,7 @@ func TestParsePages(t *testing.T) {
 	}
 }
 
-// Looking at a file while it is being validated finds out about its cover.
+// Looking at a file while it is being validated finds out about its jacket.
 func TestValidateKeepsWhatIsKnown(t *testing.T) {
 	root := t.TempDir()
 	a := testApp(t, root)
@@ -494,7 +495,7 @@ func TestValidateKeepsWhatIsKnown(t *testing.T) {
 		t.Fatal(err)
 	}
 	st, _ := os.Stat(p)
-	if i, err := a.info(p, st); err != nil || i.Wide != 1 || i.Cover != 1 || i.Depth != "deep" {
+	if i, err := a.info(p, st); err != nil || i.Wide != 1 || i.Depth != "deep" {
 		t.Errorf("%+v %v", i, err)
 	}
 }
@@ -674,18 +675,28 @@ func TestCBR(t *testing.T) {
 	}
 }
 
-func TestLooksLikeCover(t *testing.T) {
-	m := image.NewRGBA(image.Rect(0, 0, 100, 150))
-	fill := func(c color.RGBA) {
-		for i := 0; i < len(m.Pix); i += 4 {
-			m.Pix[i], m.Pix[i+1], m.Pix[i+2], m.Pix[i+3] = c.R, c.G, c.B, 255
+func TestColourOf(t *testing.T) {
+	// A page of the first colour, with a share of the second at the top.
+	page := func(c, top color.RGBA, percent int) *image.RGBA {
+		m := image.NewRGBA(image.Rect(0, 0, 90, 300))
+		draw.Draw(m, m.Rect, image.NewUniform(c), image.Point{}, draw.Src)
+		draw.Draw(m, image.Rect(0, 0, 90, 3*percent), image.NewUniform(top), image.Point{}, draw.Src)
+		return m
+	}
+	white, black, red, pale := color.RGBA{250, 250, 250, 255}, color.RGBA{0, 0, 0, 255}, color.RGBA{200, 40, 30, 255}, color.RGBA{120, 100, 90, 255}
+	for i, c := range []struct {
+		m    *image.RGBA
+		want int
+	}{
+		{page(red, black, 0), 2}, {page(white, black, 40), 0}, {page(red, white, 10), 2},
+		{page(red, white, 30), 1},  // on white paper
+		{page(black, pale, 10), 1}, // a dark cover with a grey robot
+		{page(white, red, 2), 0},   // a stamp
+		{image.NewRGBA(image.Rect(0, 0, 0, 0)), 0},
+	} {
+		if got := colourOf(c.m); got != c.want {
+			t.Errorf("%d: %d, want %d", i, got, c.want)
 		}
-	}
-	if fill(color.RGBA{200, 40, 30, 255}); !looksLikeCover(m) {
-		t.Error("a red page is a cover")
-	}
-	if fill(color.RGBA{250, 250, 250, 255}); looksLikeCover(m) {
-		t.Error("a white page is not")
 	}
 }
 

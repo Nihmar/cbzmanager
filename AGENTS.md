@@ -129,6 +129,11 @@ Decisions:
   thumbnails of the covers.
 - **The place in a file survives the file** (`reading` is not cleaned with the
   index): it may come back from the trash. Renaming moves it.
+- **Volume covers are judged within their series** (`covers`): where most
+  chapters begin in black and white, any coloured first page is a cover; where
+  more than two in five begin in colour, nothing is suggested. A picture that
+  opens several chapters is not a cover. Measured on 51 series; the rule keeps
+  no marks in the index, so it can change freely.
 - **A proposal for many series carries a mark** of its chapters (`markOf`): a
   folder that changed since is refused, the others go on.
 - **`/opds` takes the password with every request** (Basic) and hands files and

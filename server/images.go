@@ -219,24 +219,34 @@ func jpegBytes(m image.Image, quality int) ([]byte, error) {
 	return out.Bytes(), err
 }
 
-// looksLikeCover tells a volume cover from the first page of a chapter: covers
-// are colourful and have almost no pure white, while inside pages, coloured
-// ones included, have white borders and balloons. Measured on this kind of
-// library it is wrong for about one chapter in twelve, so it may only suggest.
-func looksLikeCover(thumb *image.RGBA) bool {
-	n, colour, white := 0, 0, 0
-	for i := 0; i+3 < len(thumb.Pix); i += 4 * 3 {
-		r, g, b := thumb.Pix[i], thumb.Pix[i+1], thumb.Pix[i+2]
-		lo, hi := min(r, g, b), max(r, g, b)
-		n++
-		if hi-lo > 40 {
-			colour++
-		}
-		if lo > 235 {
-			white++
+// colourOf grades the first page of a chapter: 0 for black and white, 1 for some
+// colour, 2 for a page full of colour with almost no pure white, as covers are.
+func colourOf(m image.Image) int {
+	r := m.Bounds()
+	n, tinted, vivid, white := 0, 0, 0, 0
+	for y := r.Min.Y; y < r.Max.Y; y += 3 {
+		for x := r.Min.X; x < r.Max.X; x += 3 {
+			c := color.RGBAModel.Convert(m.At(x, y)).(color.RGBA)
+			lo, hi := min(c.R, c.G, c.B), max(c.R, c.G, c.B)
+			n++
+			if hi-lo > 20 {
+				tinted++
+			}
+			if hi-lo > 40 {
+				vivid++
+			}
+			if lo > 235 {
+				white++
+			}
 		}
 	}
-	return n > 0 && colour*10 > n*3 && white*20 < n*3
+	switch {
+	case vivid*10 > n*3 && white*20 < n*3:
+		return 2
+	case tinted*100 > n*3:
+		return 1
+	}
+	return 0
 }
 
 const coverPage = -1
@@ -289,15 +299,11 @@ func (a *App) Thumb(p string, page int) ([]byte, error) {
 		small = liveliest(small)
 	}
 	if page == coverPage {
-		info.Wide, info.Cover = 0, 0
+		info.Wide = 0
 		if m.Bounds().Dx() > m.Bounds().Dy() {
 			info.Wide = 1
 		}
-		if looksLikeCover(small) {
-			info.Cover = 1
-		}
-		if _, err := a.db.Exec(`UPDATE info SET wide = ?, cover = ? WHERE path = ? AND etag = ?`,
-			info.Wide, info.Cover, p, etag); err != nil {
+		if _, err := a.db.Exec(`UPDATE info SET wide = ? WHERE path = ? AND etag = ?`, info.Wide, p, etag); err != nil {
 			return nil, err
 		}
 	}

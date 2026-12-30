@@ -1,5 +1,5 @@
 // Every visible string: key: [English, Italian].
-const words = {
+export const words = {
   library: ['Library', 'Libreria'], folders: ['Folders', 'Cartelle'], settings: ['Settings', 'Impostazioni'],
   password: ['Password', 'Password'], enter: ['Enter', 'Entra'], logout: ['Log out', 'Esci'],
   offline: ['The server does not answer.', 'Il server non risponde.'], loading: ['Loading…', 'Caricamento…'],
@@ -160,8 +160,9 @@ const words = {
 export const i18n = $state({ lang: localStorage.lang ?? (navigator.language.startsWith('it') ? 'it' : 'en') })
 
 export const t = (key) => words[key]?.[i18n.lang === 'it' ? 1 : 0] ?? key
-// Server errors arrive as codes; anything unexpected is shown as it is.
-export const errorText = (code) => (words['err_' + code] ? t('err_' + code) : code)
+// Server errors arrive as codes, sometimes after the name of a file; anything
+// unexpected is shown as it is.
+export const errorText = (code) => code.replace(/(^|: )([a-z]+)$/, (all, name, c) => (words['err_' + c] ? name + t('err_' + c) : all))
 export const num = (n, digits = 0) => n.toLocaleString(i18n.lang, { maximumFractionDigits: digits, useGrouping: 'always' })
 export const count = (n, one, many) => `${num(n)} ${t(n === 1 ? one : many)}`
 export function size(bytes) {

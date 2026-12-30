@@ -53,9 +53,11 @@ var messages = map[string]string{
 	"already": "all pages are already WebP", "notsmaller": "no space savings", "internal": "unexpected content",
 }
 
+// message puts a code in words; the name of a file may come before it.
 func message(code string) string {
-	if m, ok := messages[code]; ok {
-		return m
+	i := strings.LastIndex(code, ": ") + 1
+	if m, ok := messages[strings.TrimSpace(code[i:])]; ok {
+		return strings.TrimSpace(code[:i] + " " + m)
 	}
 	return code
 }

@@ -242,3 +242,19 @@ func pagesOf(t *testing.T, p string) []entry {
 	}
 	return out
 }
+
+func TestMessages(t *testing.T) {
+	for code, want := range map[string]string{
+		"noimages":              "no images inside",
+		"S - 1.cbz: noimages":   "S - 1.cbz: no images inside",
+		"a: b: checksum":        "a: b: wrong checksum",
+		"disk on fire":          "disk on fire",
+		"x.cbz: disk on fire":   "x.cbz: disk on fire",
+		"noimages: not a code.": "noimages: not a code.",
+		"":                      "",
+	} {
+		if got := message(code); got != want {
+			t.Errorf("%q: %q", code, got)
+		}
+	}
+}

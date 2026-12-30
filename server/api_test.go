@@ -102,7 +102,9 @@ func TestLibraryEndpoints(t *testing.T) {
 	}
 	c.do("POST", "names", nil, names(filepath.Join(root, "Akira", "Akira V001.cbz"), "Neo"), 200)
 	c.do("POST", "names", nil, names(filepath.Join(root, "Akira", "Akira V001.cbz"), "../Neo"), 400)
-	c.do("POST", "names", nil, names("/etc/x.cbz", ""), 403)
+	outside := filepath.Join(t.TempDir(), "S", "S - 1.cbz")
+	writeCBZ(t, outside, nil)
+	c.do("POST", "names", nil, names(outside, ""), 403)
 	c.do("POST", "names", nil, "{", 400)
 
 	// Choosing a folder.

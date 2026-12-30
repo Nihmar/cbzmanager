@@ -15,6 +15,7 @@ import (
 	"path"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -342,6 +343,8 @@ type FileInfo struct {
 	Number int    `json:"number"`
 	Size   int64  `json:"size"`
 	Etag   string `json:"etag"`
+	// Nobody has looked into it yet: Info says nothing.
+	Pending bool `json:"pending,omitempty"`
 	*Info
 }
 
@@ -351,8 +354,9 @@ type Folder struct {
 }
 
 // readFolder lists the archives and subfolders of dir and looks into the
-// archives it has not seen before.
-func (a *App) readFolder(dir string) (files []FileInfo, dirs []Folder, err error) {
+// archives it has not seen before, which takes seconds on a network share: with
+// quick those are only marked as pending.
+func (a *App) readFolder(dir string, quick bool) (files []FileInfo, dirs []Folder, err error) {
 	list, err := os.ReadDir(dir)
 	if err != nil {
 		return nil, nil, err
@@ -390,7 +394,7 @@ func (a *App) readFolder(dir string) (files []FileInfo, dirs []Folder, err error
 			slots <- struct{}{}
 			defer func() { <-slots }()
 			if st, err := os.Stat(p); err == nil && st.Mode().IsRegular() {
-				if i := known[p]; i == nil || i.etag != etagOf(st) {
+				if i := known[p]; !quick && (i == nil || i.etag != etagOf(st)) {
 					a.info(p, st)
 				}
 				stats[n] = st
@@ -398,19 +402,33 @@ func (a *App) readFolder(dir string) (files []FileInfo, dirs []Folder, err error
 		})
 	}
 	wg.Wait()
+	var names []string
+	for _, e := range list {
+		if isArchive(e.Name()) {
+			names = append(names, e.Name())
+		}
+	}
+	numbered := titledFiles(names)
 	for n, st := range stats {
 		if st == nil {
 			continue
 		}
 		p := filepath.Join(dir, list[n].Name())
 		i := known[p]
+		pending := false
 		if i == nil || i.etag != etagOf(st) {
-			if i, err = a.info(p, st); err != nil {
+			if quick {
+				i, pending = &Info{Wide: -1, Cover: -1, Problems: []Problem{}}, true
+			} else if i, err = a.info(p, st); err != nil {
 				i = &Info{Wide: -1, Cover: -1, Problems: []Problem{{Error: errText(err)}}}
 			}
 		}
 		kind, number := classify(list[n].Name())
-		files = append(files, FileInfo{list[n].Name(), p, kind, number, st.Size(), etagOf(st), i})
+		if t, ok := numbered[list[n].Name()]; ok && (kind == Special || kind == Other) {
+			kind = Titled
+			number, _ = strconv.Atoi(t.number)
+		}
+		files = append(files, FileInfo{list[n].Name(), p, kind, number, st.Size(), etagOf(st), pending, i})
 	}
 	return files, dirs, nil
 }

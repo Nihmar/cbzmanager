@@ -51,6 +51,10 @@ type Params struct {
 	Fields   map[string]string `json:"fields,omitempty"` // of ComicInfo.xml
 	FromName bool              `json:"fromName,omitempty"`
 
+	Series string   `json:"series,omitempty"` // standard names: what they begin with
+	Titles bool     `json:"titles,omitempty"` // and whether titles stay
+	Names  []string `json:"names,omitempty"`  // one for each file
+
 	Merge *MergePlan `json:"merge,omitempty"`
 }
 
@@ -149,6 +153,7 @@ func init() { // the functions refer back to the map
 		"comicinfo": {run: stripInfo, accepts: isCBZ, files: 6},
 		"delete":    {run: deletePages, accepts: isCBZ, files: 4},
 		"metadata":  {run: writeInfo, accepts: isCBZ, files: 6},
+		"rename":    {run: renameFile, accepts: isArchive, files: 4},
 		"merge":     {run: mergeVolume, files: 4, after: afterMerge},
 		"covers":    {run: findCovers, files: 2},
 	}
@@ -315,6 +320,9 @@ func (a *App) addJob(kind, lane string, paths []string, p Params) (int64, error)
 	}
 	if len(files) == 0 {
 		return 0, userError("nofiles")
+	}
+	if kind == "rename" {
+		return a.addRename(files, p)
 	}
 	if kind == "delete" {
 		if _, err := parsePages(p.Pages, 1); err != nil {
@@ -635,6 +643,8 @@ func (a *App) control(id int64, action string) error {
 		q = `UPDATE jobs SET state = 'queued' WHERE id = ? AND state = 'paused'`
 	case "cancel":
 		q = `UPDATE jobs SET state = 'cancelled', finished = unixepoch() WHERE id = ? AND state IN ('queued', 'running', 'paused')`
+	case "undo":
+		return a.undoRename(id)
 	case "first":
 		q = `UPDATE jobs SET priority = (SELECT MAX(priority) + 1 FROM jobs) WHERE id = ? AND state = 'queued'`
 	case "now": // a night job the user does not want to wait for
@@ -761,6 +771,9 @@ func (a *App) status() (any, error) {
 	recent, err := a.jobs(`state IN ('done', 'cancelled') ORDER BY finished DESC LIMIT 20`)
 	if err != nil {
 		return nil, err
+	}
+	for _, j := range slices.Concat(active, recent) {
+		j.Params.Names = nil // hundreds of them, twice a second
 	}
 	var bad int
 	err = a.db.QueryRow(`SELECT COUNT(*) FROM info WHERE problems <> '[]' AND path IN (SELECT path FROM files)`).Scan(&bad)

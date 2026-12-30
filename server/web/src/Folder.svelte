@@ -18,15 +18,21 @@
   let path = $derived(app.route.path)
   let from = $derived(folder?.inLibrary === false ? 'folders' : undefined)
 
+  let turn = 0
   async function load(p) {
+    const mine = ++turn
     try {
-      const f = await api('GET', 'folder', { path: p })
-      if (p !== path) return // the user already moved on
-      folder = f
-      error = ''
-      sel.keep(order)
+      // The names first: looking into hundreds of new archives takes a while.
+      for (const quick of [{ quick: 1 }, {}]) {
+        const f = await api('GET', 'folder', { path: p, ...quick })
+        if (mine !== turn) return // the user already moved on
+        folder = f
+        error = ''
+        sel.keep(order)
+        if (!f.files.some((x) => x.pending)) return
+      }
     } catch (e) {
-      if (p === path) error = e.message
+      if (mine === turn) error = e.message
     }
   }
   $effect(() => {
@@ -36,7 +42,7 @@
     load(path)
   })
 
-  const kinds = { volumeGroup: ['volume'], chapterGroup: ['chapter', 'special'], otherGroup: ['other', 'backup'] }
+  const kinds = { volumeGroup: ['volume'], chapterGroup: ['chapter', 'titled', 'special'], otherGroup: ['other', 'backup'] }
   let groups = $derived(
     Object.entries(kinds)
       .map(([key, k]) => [key, (folder?.files ?? []).filter((f) => k.includes(f.kind))])
@@ -79,8 +85,9 @@
     ['cbr', 'file', scope.some(isCbr)],
     ['comicinfo', 'info', scope.some((f) => !isCbr(f))],
     ['delete', 'trash', scope.some((f) => !isCbr(f))],
+    ['rename', 'edit', true],
   ].filter(([, , fits]) => fits))
-  const title = (kind) => (kind === 'cbr' ? 'cbrTitle' : kind)
+  const title = (kind) => ({ cbr: 'cbrTitle', rename: 'renameAll' }[kind] ?? kind)
 
   const actions = (f) => [
     { label: 'open', icon: 'folder', key: '↵', run: () => open(f) },
@@ -158,7 +165,7 @@
           <Tile
             src={url('thumb', { path: f.path, n: -1, v: f.etag })}
             label={label(f)} title={f.name}
-            note={isCbr(f) ? t('readonlyCbr') : `${num(f.pages)} ${t('pagesShort')}`}
+            note={isCbr(f) ? t('readonlyCbr') : f.pending ? '…' : `${num(f.pages)} ${t('pagesShort')}`}
             badge={f.problems.length ? t('damaged') : isCbr(f) ? 'CBR' : ''} bad={f.problems.length > 0}
             selected={sel.has(f.path)} selecting={sel.size > 0}
             onselect={(e) => sel.click(f.path, order, e)} ontoggle={() => sel.toggle(f.path)}

@@ -3,7 +3,9 @@ package main
 import (
 	"archive/zip"
 	"errors"
+	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -30,6 +32,41 @@ func TestClassify(t *testing.T) {
 	} {
 		if k, n := classify(name); k != want.kind || n != want.n {
 			t.Errorf("%s: got %s %d, want %s %d", name, k, n, want.kind, want.n)
+		}
+	}
+}
+
+func TestTitledFiles(t *testing.T) {
+	names := []string{
+		"Tex 003 - Fuorilegge.cbz", "Tex 016 - Il fuoco!.cbz", "Tex 110 - 1880.cbz",
+		"Dylan Dog - 0251 - Il guardiano.cbz", "Dylan Dog - 0254 Vite in gioco.cbz", "Dylan Dog - 0255.cbz", "Dylan Dog - 0256_ Poi.cbz",
+		"Mob Psycho 100 - SP01.cbz", "Mob Psycho 100 - Extra.cbz", "Mob Psycho 100 - 0001.cbz",
+		"Kaguya 2 - 0001.cbz", "Kaguya 2 - 0002.cbz", "Kaguya 2 - Extra.cbz", "Kaguya 3 - 0001.cbz", "Kaguya 3 - 0002.cbz",
+		"1 Second - Prologue.cbz", "Akira 1 - Neo V001.cbz", "Akira 2 - Neo V002.cbz", "Alone 7 - Once.cbz",
+	}
+	want := map[string]numberTitle{
+		names[0]: {"003", "Fuorilegge"}, names[1]: {"016", "Il fuoco!"}, names[2]: {"110", "1880"},
+		names[3]: {"0251", "Il guardiano"}, names[4]: {"0254", "Vite in gioco"}, names[6]: {"0256", "Poi"},
+	}
+	if got := titledFiles(names); !maps.Equal(got, want) {
+		t.Errorf("got %v", got)
+	}
+
+	a, dir := testApp(t, t.TempDir()), t.TempDir()
+	for _, n := range names[:8] {
+		writeCBZ(t, filepath.Join(dir, n), map[string]string{"1.gif": gifPage})
+	}
+	files, _, err := a.readFolder(dir, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, f := range files {
+		got[f.Name] = fmt.Sprint(f.Kind, " ", f.Number)
+	}
+	for n, w := range map[string]string{names[0]: "titled 3", names[1]: "titled 16", names[2]: "chapter 1880", names[5]: "chapter 255", names[7]: "special 0"} {
+		if got[n] != w {
+			t.Errorf("%s: %s, want %s", n, got[n], w)
 		}
 	}
 }
@@ -158,6 +195,37 @@ func TestScanKeepsIndexWhenDiskIsGone(t *testing.T) {
 	}
 }
 
+// A large folder must show at once: what is inside new archives comes later.
+func TestQuickFolder(t *testing.T) {
+	a, root := testLibrary(t)
+	dir := filepath.Join(root, "Akira")
+	read := func(quick bool) (files []FileInfo) {
+		t.Helper()
+		files, dirs, err := a.readFolder(dir, quick)
+		if err != nil || len(files) != 2 || len(dirs) != 1 {
+			t.Fatalf("%+v %+v %v", files, dirs, err)
+		}
+		return files
+	}
+	for _, f := range read(true) {
+		if !f.Pending || f.Pages != 0 || f.Problems == nil {
+			t.Errorf("nobody read %s yet: %+v", f.Name, f)
+		}
+	}
+	for _, quick := range []bool{false, true} { // the second time it is known
+		for _, f := range read(quick) {
+			if f.Pending || f.Pages == 0 {
+				t.Errorf("quick %v: %+v", quick, f)
+			}
+		}
+	}
+	p := read(true)[0].Path
+	writeCBZ(t, p, map[string]string{"1.gif": gifPage, "2.gif": gifPage, "3.gif": gifPage})
+	if f := read(true); !f[0].Pending || f[1].Pending {
+		t.Errorf("only the file that changed is unknown: %+v", f)
+	}
+}
+
 func TestHealth(t *testing.T) {
 	a, root := testLibrary(t)
 	writeCBZ(t, filepath.Join(root, "Pluto", "Pluto - 0001_OLD.cbz"), map[string]string{"1.gif": gifPage})
@@ -166,7 +234,7 @@ func TestHealth(t *testing.T) {
 	if err := a.update(func(s *Settings) { s.PerVolume = 1 }); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := a.readFolder(filepath.Join(root, "Pluto")); err != nil {
+	if _, _, err := a.readFolder(filepath.Join(root, "Pluto"), false); err != nil {
 		t.Fatal(err)
 	}
 	h, err := a.health()

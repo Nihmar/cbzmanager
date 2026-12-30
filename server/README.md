@@ -12,6 +12,8 @@ this repository.
   opened too. Thumbnails, reader, search.
 - **Operations**: validate, WebP, CBR to CBZ, `ComicInfo.xml`, page deletion,
   chapters into volumes (fixed number, own sequence, or covers recognised).
+- **File names**: a whole folder renamed to `Series V001`, `Series - 0001` or
+  `Series - 0001 - Title`, after a preview; the old names can be given back.
 - **Page editor**: order, size, colours, cuts, images from the internet.
 - **Background work**: a queue that survives restarts, and night analysis that
   only reads and suggests.

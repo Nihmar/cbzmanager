@@ -95,7 +95,17 @@ func TestLibraryEndpoints(t *testing.T) {
 	if r := a.Settings().Recent; len(r) != 8 || r[0] != "/9" {
 		t.Errorf("recent: %v", r)
 	}
+	c.do("GET", "folder", with("path", filepath.Join(root, "Akira"), "quick", "1"), "", 200)
 	c.do("GET", "folder", with("path", filepath.Join(root, "Nothing")), "", 404)
+	names := func(path, series string) string {
+		return fmt.Sprintf(`{"paths": [%q], "params": {"series": %q}}`, path, series)
+	}
+	c.do("POST", "names", nil, names(filepath.Join(root, "Akira", "Akira V001.cbz"), "Neo"), 200)
+	c.do("POST", "names", nil, names(filepath.Join(root, "Akira", "Akira V001.cbz"), "../Neo"), 400)
+	outside := filepath.Join(t.TempDir(), "S", "S - 1.cbz")
+	writeCBZ(t, outside, nil)
+	c.do("POST", "names", nil, names(outside, ""), 403)
+	c.do("POST", "names", nil, "{", 400)
 
 	// Choosing a folder.
 	if v := c.do("GET", "browse", nil, "", 200); len(v["dirs"].([]any)) != 2 || v["path"] != "" {

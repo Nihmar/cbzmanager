@@ -91,6 +91,13 @@
       </label>
     </section>
 
+    <section class="card col">
+      <h2>{t('readingApps')}</h2>
+      <p class="small">{t('readingAppsHint')}</p>
+      <label class="field">{t('catalogueAddress')} <input readonly value="{location.origin}/opds" onfocus={(e) => e.target.select()} /></label>
+      <p class="muted small">{t('catalogueLogin')}</p>
+    </section>
+
     <form class="card col" onsubmit={changePassword}>
       <h2>{t('access')}</h2>
       <input type="text" autocomplete="username" value="cbzmanager" hidden readonly />

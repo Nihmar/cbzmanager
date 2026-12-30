@@ -203,7 +203,7 @@ func (a *App) routes(api *http.ServeMux, auth *Auth) {
 			return
 		}
 		w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": filepath.Base(p)}))
-		w.Header().Set("Content-Type", "application/octet-stream")
+		w.Header().Set("Content-Type", mediaType(p))
 		http.ServeFile(w, r, p)
 	})
 	api.HandleFunc("POST /api/upload", reply(a.upload))
@@ -628,6 +628,9 @@ func newHandler(app *App, a *Auth) http.Handler {
 		}
 		api.ServeHTTP(w, r)
 	})
+	catalogue := app.opds(a, api)
+	mux.Handle("/opds", catalogue)
+	mux.Handle("/opds/", catalogue)
 	mux.HandleFunc("POST /api/login", func(w http.ResponseWriter, r *http.Request) {
 		var in struct{ Password string }
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&in); err != nil {

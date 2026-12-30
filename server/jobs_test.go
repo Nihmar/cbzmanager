@@ -603,7 +603,9 @@ func TestUpright(t *testing.T) {
 }
 
 // writeRAR makes a RAR 4 archive with stored files, since no free tool can.
-func writeRAR(t *testing.T, p string, files [][2]string) {
+func writeRAR(t *testing.T, p string, files [][2]string) { writeRARWith(t, p, files, false) }
+
+func writeRARWith(t *testing.T, p string, files [][2]string, solid bool) {
 	t.Helper()
 	b := []byte("Rar!\x1a\x07\x00")
 	block := func(kind byte, flags uint16, body, data []byte) {
@@ -613,7 +615,11 @@ func writeRAR(t *testing.T, p string, files [][2]string) {
 		b = binary.LittleEndian.AppendUint16(b, uint16(crc32.ChecksumIEEE(h)))
 		b = append(append(b, h...), data...)
 	}
-	block(0x73, 0, make([]byte, 6), nil)
+	var archive, file uint16
+	if solid {
+		archive, file = 8, 0x10
+	}
+	block(0x73, archive, make([]byte, 6), nil)
 	for _, f := range files {
 		le := binary.LittleEndian
 		h := le.AppendUint32(nil, uint32(len(f[1])))
@@ -624,7 +630,7 @@ func writeRAR(t *testing.T, p string, files [][2]string) {
 		h = append(h, 20, 0x30)
 		h = le.AppendUint16(h, uint16(len(f[0])))
 		h = le.AppendUint32(h, 0o100644)
-		block(0x74, 0x8000, append(h, f[0]...), []byte(f[1]))
+		block(0x74, 0x8000|file, append(h, f[0]...), []byte(f[1]))
 	}
 	block(0x7b, 0x4000, nil, nil)
 	os.MkdirAll(filepath.Dir(p), 0o755)

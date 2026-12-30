@@ -470,6 +470,30 @@ func TestParsePages(t *testing.T) {
 	}
 }
 
+// Looking at a file while it is being validated finds out about its cover.
+func TestValidateKeepsWhatIsKnown(t *testing.T) {
+	root := t.TempDir()
+	a := testApp(t, root)
+	p := filepath.Join(root, "S", "S - 0001.cbz")
+	writeCBZ(t, p, map[string]string{"1.png": pngPage(t, 90, 60, color.RGBA{200, 30, 30, 255})})
+	looked := false
+	run := &task{App: a, Params: Params{Deep: true}, ctx: t.Context(), cores: newGate(1), progress: func(int, int) {
+		if !looked {
+			looked = true
+			if _, err := a.Thumb(p, coverPage); err != nil {
+				t.Error(err)
+			}
+		}
+	}}
+	if _, err := validate(run, p); err != nil {
+		t.Fatal(err)
+	}
+	st, _ := os.Stat(p)
+	if i, err := a.info(p, st); err != nil || i.Wide != 1 || i.Cover != 1 || i.Depth != "deep" {
+		t.Errorf("%+v %v", i, err)
+	}
+}
+
 func TestCheckImage(t *testing.T) {
 	var b bytes.Buffer
 	jpeg.Encode(&b, image.NewGray(image.Rect(0, 0, 32, 32)), nil)

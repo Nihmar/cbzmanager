@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"image"
 	"image/gif"
@@ -72,9 +73,12 @@ func validate(t *task, p string) (Result, error) {
 	if err != nil {
 		return res, err
 	}
-	info.Problems, info.Depth = bad, depth
 	res.Problems = bad
-	return res, t.saveInfo(p, info)
+	// Only these two: the check takes a while, and looking at the file in the
+	// meantime may have filled in the rest.
+	js, _ := json.Marshal(bad)
+	_, err = t.db.Exec(`UPDATE info SET problems = ?, depth = ? WHERE path = ? AND etag = ?`, string(js), depth, p, info.etag)
+	return res, err
 }
 
 func (t *task) inspect(p string) ([]Problem, error) {

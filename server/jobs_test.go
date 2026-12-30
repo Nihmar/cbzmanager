@@ -507,16 +507,74 @@ func TestCheckImage(t *testing.T) {
 	}
 }
 
-func TestRotated(t *testing.T) {
-	var b bytes.Buffer
-	jpeg.Encode(&b, image.NewGray(image.Rect(0, 0, 8, 8)), nil)
-	exif := "\xff\xe1\x00\x22Exif\x00\x00MM\x00\x2a\x00\x00\x00\x08\x00\x01\x01\x12\x00\x03\x00\x00\x00\x01\x00\x06\x00\x00\x00\x00\x00\x00"
-	turned := append([]byte("\xff\xd8"+exif), b.Bytes()[2:]...)
-	if rotated(b.Bytes()) || !rotated(turned) {
-		t.Error("EXIF orientation not recognised")
+// turned is a JPEG whose left half is red and right half blue, 32 by 16, with
+// an EXIF tag that asks to turn it.
+func turned(tag byte) []byte {
+	m := image.NewRGBA(image.Rect(0, 0, 32, 16))
+	for i := range 32 * 16 {
+		c := color.RGBA{255, 0, 0, 255}
+		if i%32 >= 16 {
+			c = color.RGBA{0, 0, 255, 255}
+		}
+		if i/32 >= 8 { // darker below
+			c.R, c.B = c.R/2, c.B/2
+		}
+		m.Set(i%32, i/32, c)
 	}
-	if _, err := encodeWebP(turned, 75); !errors.Is(err, errKeep) {
-		t.Errorf("a turned page must be kept: %v", err)
+	var b bytes.Buffer
+	jpeg.Encode(&b, m, &jpeg.Options{Quality: 100})
+	exif := "\xff\xe1\x00\x22Exif\x00\x00MM\x00\x2a\x00\x00\x00\x08\x00\x01\x01\x12\x00\x03\x00\x00\x00\x01\x00" + string(tag) + "\x00\x00\x00\x00\x00\x00"
+	return append([]byte("\xff\xd8"+exif), b.Bytes()[2:]...)
+}
+
+func TestUpright(t *testing.T) {
+	// The colour of each corner, clockwise from the top left: r and b, or R and
+	// B from the darker half.
+	for tag, want := range []string{0: "rbBR", 1: "rbBR", 2: "brRB", 3: "BRrb", 4: "RBbr", 5: "rRBb", 6: "RrbB", 7: "BbrR", 8: "bBRr", 9: "rbBR"} {
+		page := turned(byte(tag))
+		if got := orientation(page); got != tag {
+			t.Errorf("orientation %d read as %d", tag, got)
+		}
+		webp, err := encodeWebP(page, 90)
+		if err != nil {
+			t.Fatal(err)
+		}
+		half, err := Change{Percent: 100}.apply(page, 90)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for from, b := range map[string][]byte{"jpeg": page, "webp": webp, "edited": half[0]} {
+			m, _, err := decode(b)
+			if err != nil {
+				t.Fatal(err)
+			}
+			w, h := m.Bounds().Dx(), m.Bounds().Dy()
+			if (w < h) != (tag >= 5 && tag <= 8) {
+				t.Errorf("%d, %s: %dx%d", tag, from, w, h)
+			}
+			got := ""
+			for _, p := range []image.Point{{3, 3}, {w - 4, 3}, {w - 4, h - 4}, {3, h - 4}} {
+				r, _, b, _ := m.At(p.X, p.Y).RGBA()
+				c := "r"
+				if b > r {
+					c = "b"
+				}
+				if max(r, b) < 0xb000 {
+					c = strings.ToUpper(c)
+				}
+				got += c
+			}
+			if got != want {
+				t.Errorf("%d, %s: corners %s instead of %s", tag, from, got, want)
+			}
+		}
+	}
+	if orientation([]byte("no EXIF here")) != 1 || orientation([]byte("Exif\x00\x00MM\x00\x2a\xff\xff\xff\xff")) != 1 {
+		t.Error("without a tag nothing is turned")
+	}
+	a := testApp(t, t.TempDir())
+	if p, err := a.storePicture("x", turned(6)); err != nil || p.Width != 16 || p.Height != 32 {
+		t.Errorf("the size shown is not that of the turned picture: %+v %v", p, err)
 	}
 }
 

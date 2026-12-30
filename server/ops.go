@@ -2,7 +2,6 @@ package main
 
 import (
 	"bytes"
-	"encoding/binary"
 	"errors"
 	"image"
 	"image/gif"
@@ -190,39 +189,9 @@ func encodeWebP(page []byte, quality int) ([]byte, error) {
 			return nil, errKeep // animated
 		}
 	}
-	if format == "jpeg" && rotated(page) {
-		return nil, errKeep
-	}
 	var out bytes.Buffer
 	err = webp.Encode(&out, m, webp.Options{Quality: quality, Method: webp.DefaultMethod})
 	return out.Bytes(), err
-}
-
-// rotated reports whether a JPEG asks to be turned when shown (EXIF tag 274).
-// Encoding it again would lose that.
-func rotated(jpg []byte) bool {
-	i := bytes.Index(jpg[:min(len(jpg), 64<<10)], []byte("Exif\x00\x00"))
-	if i < 0 {
-		return false
-	}
-	tiff := jpg[i+6 : min(len(jpg), i+6+64<<10)]
-	if len(tiff) < 8 {
-		return false
-	}
-	var order binary.ByteOrder = binary.LittleEndian
-	if tiff[0] == 'M' {
-		order = binary.BigEndian
-	}
-	at := int(order.Uint32(tiff[4:]))
-	if at < 8 || at+2 > len(tiff) {
-		return false
-	}
-	for n, p := int(order.Uint16(tiff[at:])), at+2; n > 0 && p+12 <= len(tiff); n, p = n-1, p+12 {
-		if order.Uint16(tiff[p:]) == 274 {
-			return order.Uint16(tiff[p+8:]) > 1
-		}
-	}
-	return false
 }
 
 // number names the pages page_0001.ext and so on.

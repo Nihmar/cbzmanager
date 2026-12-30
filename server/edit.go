@@ -88,6 +88,9 @@ func (a *App) storePicture(path string, data []byte) (Picture, error) {
 		return Picture{}, err
 	}
 	id, _ := r.LastInsertId()
+	if format == "jpeg" && orientation(data) > 4 {
+		cfg.Width, cfg.Height = cfg.Height, cfg.Width
+	}
 	return Picture{id, extOf(format), len(data), cfg.Width, cfg.Height}, nil
 }
 

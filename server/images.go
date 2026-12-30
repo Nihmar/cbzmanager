@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"image"
@@ -44,7 +45,69 @@ func decode(page []byte) (image.Image, string, error) {
 	if y, ok := m.(*image.NYCbCrA); ok && format == "webp" {
 		m = studioRange(y)
 	}
+	if err == nil && format == "jpeg" {
+		m = upright(m, orientation(page))
+	}
 	return m, format, err
+}
+
+// orientation says how a JPEG asks to be turned when shown (EXIF tag 274): 1 is
+// as it is, 5 to 8 swap width and height.
+func orientation(jpg []byte) int {
+	i := bytes.Index(jpg[:min(len(jpg), 64<<10)], []byte("Exif\x00\x00"))
+	if i < 0 {
+		return 1
+	}
+	tiff := jpg[i+6 : min(len(jpg), i+6+64<<10)]
+	if len(tiff) < 8 {
+		return 1
+	}
+	var order binary.ByteOrder = binary.LittleEndian
+	if tiff[0] == 'M' {
+		order = binary.BigEndian
+	}
+	at := int(order.Uint32(tiff[4:]))
+	if at < 8 || at+2 > len(tiff) {
+		return 1
+	}
+	for n, p := int(order.Uint16(tiff[at:])), at+2; n > 0 && p+12 <= len(tiff); n, p = n-1, p+12 {
+		if order.Uint16(tiff[p:]) == 274 {
+			return int(order.Uint16(tiff[p+8:]))
+		}
+	}
+	return 1
+}
+
+// upright turns a picture the way browsers show it. Encoding it again loses the
+// tag, so this has to happen to the pixels.
+func upright(src image.Image, turn int) image.Image {
+	if turn < 2 || turn > 8 {
+		return src
+	}
+	b := src.Bounds()
+	m := image.NewNRGBA(image.Rect(0, 0, b.Dx(), b.Dy()))
+	draw.Draw(m, m.Rect, src, b.Min, draw.Src)
+	w, h := b.Dx(), b.Dy()
+	if turn > 4 {
+		w, h = h, w
+	}
+	dst := image.NewNRGBA(image.Rect(0, 0, w, h))
+	for y := range h {
+		for x := range w {
+			sx, sy := x, y
+			if turn > 4 {
+				sx, sy = y, x
+			}
+			if turn == 2 || turn == 3 || turn == 7 || turn == 8 {
+				sx = b.Dx() - 1 - sx
+			}
+			if turn == 3 || turn == 4 || turn == 6 || turn == 7 {
+				sy = b.Dy() - 1 - sy
+			}
+			copy(dst.Pix[dst.PixOffset(x, y):][:4], m.Pix[m.PixOffset(sx, sy):])
+		}
+	}
+	return dst
 }
 
 // studioRange converts the colours of a WebP page. The decoder returns them in

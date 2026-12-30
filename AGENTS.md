@@ -27,7 +27,7 @@ UI embedded, for a PC or a Docker container. The Lazarus app stays the
 behavioural reference until the server covers all of its functions.
 
 ```bash
-cd server/web && npm ci && npm run build   # UI into web/dist (embedded, not tracked)
+cd server/web && npm ci && npm test && npm run build   # UI into web/dist (embedded, not tracked)
 cd server && go vet ./... && go test -race ./...
 CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o cbzmanager .
 ./cbzmanager [-library DIR] [-allow DIR] [-data DIR] [-listen :7777]
@@ -58,6 +58,8 @@ first start and printed once. For UI work run `npm run dev` next to the server.
 | `auth.go` | Password and signed session cookies |
 | `web.go` | HTTP API and the embedded UI |
 | `web/src/` | Svelte UI; every string goes through `i18n.svelte.js` (English and Italian) |
+| `web/src/pages.js`, `metadata.js`, `colours.js`, `selection.svelte.js` | Logic without a browser, tested by `web/test/` |
+| `testdata/pages.json` | Page lists such as "1, 7-10, last 2": one table for the server's and the interface's tests |
 
 Decisions:
 
@@ -99,6 +101,16 @@ Decisions:
 - **Outgoing requests** carry a generic User-Agent and go only to public
   addresses (`publicOnly`); nothing about the user or the library is sent
   besides the words typed in the search.
+- **A change and its job item end in one transaction** (`settle`), so a job that
+  goes on after a crash never changes a file twice. Job numbers are never used
+  again: they are also the batches of the trash.
+- **A merge removed from the list stays in the database** (state `forgotten`)
+  while its chapters are in the trash, because undoing it needs the plan. A
+  volume leaves only when all its chapters are back.
+- **An error of the disk is not a problem of the file** (`diskError`): it is
+  never stored, or a share that goes away would mark good archives as damaged.
+- **Libraries never overlap**: the index has one row per path.
+- **EXIF rotation is applied when decoding** (`upright`), since browsers do it.
 - A series that cannot be read, or a library that suddenly looks empty, keeps
   its index: an unmounted share must not look like deleted files.
 
@@ -117,7 +129,7 @@ soon as it is complete.** Never batch unrelated work into a single commit.
   `flutter`), with a short bullet body explaining the *why* when it is not
   obvious.
 - A green `flutter analyze` + `flutter test` (`make test` on the Lazarus side,
-  `go vet` + `go test -race` in `server/`) is the minimum bar before committing.
+  `go vet` + `go test -race` in `server/`, `npm test` in `server/web/`) is the minimum bar before committing.
 
 ## Lazarus GUI (root — target for porting)
 

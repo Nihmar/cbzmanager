@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -59,11 +60,16 @@ func read(t *testing.T, p string) string {
 }
 
 // startLanes runs the queue until the test ends or stop is called.
-func startLanes(t *testing.T, a *App) (stop func()) {
+func startLanes(t *testing.T, a *App, lanes ...string) (stop func()) {
 	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan struct{})
-	go func() { a.work(ctx, "user"); close(done) }()
-	stop = func() { cancel(); <-done }
+	var wg sync.WaitGroup
+	if lanes == nil {
+		lanes = []string{"user"}
+	}
+	for _, l := range lanes {
+		wg.Go(func() { a.work(ctx, l) })
+	}
+	stop = func() { cancel(); wg.Wait() }
 	t.Cleanup(stop)
 	return stop
 }
@@ -324,6 +330,56 @@ func TestJobNumbersAreNotReused(t *testing.T) {
 	}
 	if got := names(t, p); len(got) != 2 {
 		t.Errorf("only the last change should be undone: %v", got)
+	}
+}
+
+func TestRunNow(t *testing.T) {
+	root := t.TempDir()
+	a := testApp(t, root)
+	a.update(func(s *Settings) { s.NightFrom, s.NightTo = 0, 0 }) // always night
+	p := filepath.Join(root, "S", "S - 0001.cbz")
+	writeCBZ(t, p, map[string]string{"1.gif": gifPage})
+	started, release := make(chan bool, 9), make(chan struct{})
+	var busy sync.Mutex
+	operations["test"] = operation{run: func(t *task, p string) (Result, error) {
+		if !busy.TryLock() {
+			started <- false
+			return Result{}, nil
+		}
+		defer busy.Unlock()
+		started <- true
+		<-release // slow to notice that it has to stop
+		return Result{}, t.ctx.Err()
+	}, accepts: isCBZ, files: 1}
+	defer delete(operations, "test")
+	defer startLanes(t, a, "user", "night")()
+
+	id, err := a.addJob("test", "night", []string{p}, Params{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	<-started
+	if err := a.control(id, "now"); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-started:
+		t.Fatal("both lanes work on the same file")
+	case <-time.After(100 * time.Millisecond):
+	}
+	release <- struct{}{}
+	if !<-started {
+		t.Fatal("both lanes work on the same file")
+	}
+	if j, _ := a.jobs(`id = ?`, id); j[0].Lane != "user" || j[0].State != "running" || len(j[0].Current) != 1 {
+		t.Errorf("progress is not shown: %+v", j[0])
+	}
+	release <- struct{}{}
+	if r := waitJob(t, a, id); r[0].state != "ok" {
+		t.Errorf("%+v", r)
+	}
+	if a.control(id, "now") == nil || a.control(id, "dance") == nil || a.control(999, "pause") == nil {
+		t.Error("controls that do not apply must be refused")
 	}
 }
 

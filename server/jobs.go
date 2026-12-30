@@ -219,6 +219,27 @@ type live struct {
 	current map[int]current
 	waiting bool
 	cancel  context.CancelFunc
+	done    chan struct{} // closed when the run is over
+}
+
+// begin registers a run of a job, after waiting for the end of the one before:
+// "run now" moves a job to the other lane while files are being worked on.
+func (a *App) begin(id int64, l *live) (end func()) {
+	a.mu.Lock()
+	for a.running[id] != nil {
+		before := a.running[id].done
+		a.mu.Unlock()
+		<-before
+		a.mu.Lock()
+	}
+	a.running[id] = l
+	a.mu.Unlock()
+	return func() {
+		a.mu.Lock()
+		delete(a.running, id)
+		a.mu.Unlock()
+		close(l.done)
+	}
 }
 
 // expand turns the chosen files and folders into the archives they hold.
@@ -422,26 +443,29 @@ func (a *App) runJob(ctx context.Context, j *Job) error {
 		_, err := a.db.Exec(`UPDATE jobs SET state = 'cancelled' WHERE id = ?`, j.ID)
 		return err
 	}
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	l := &live{cancel: cancel, current: map[int]current{}, counts: j.Counts, done: make(chan struct{})}
+	defer a.rev.Add(1)
+	defer a.begin(j.ID, l)()
 	items, err := a.items(`job = ? ORDER BY n`, j.ID)
 	if err != nil {
 		return err
 	}
-	ctx, cancel := context.WithCancel(ctx)
-	defer cancel()
-	l := &live{cancel: cancel, current: map[int]current{}, counts: Counts{Total: len(items)}}
+	counts := Counts{Total: len(items)}
 	var todo []item
 	for _, i := range items {
-		l.counts.add(i.state, i.Result)
+		counts.add(i.state, i.Result)
 		if i.state == "" {
 			todo = append(todo, i)
 		}
 	}
-	a.mu.Lock()
-	a.running[j.ID] = l
-	a.mu.Unlock()
-	// Only a job nobody paused or cancelled meanwhile may start.
+	l.mu.Lock()
+	l.counts = counts
+	l.mu.Unlock()
+	// Only a job nobody paused, cancelled or moved meanwhile may start.
 	r, err := a.db.Exec(`UPDATE jobs SET state = 'running', started = CASE started WHEN 0 THEN ? ELSE started END
-		WHERE id = ? AND state IN ('queued', 'running')`, time.Now().Unix(), j.ID)
+		WHERE id = ? AND lane = ? AND state IN ('queued', 'running')`, time.Now().Unix(), j.ID, j.Lane)
 	if err != nil {
 		return err
 	}
@@ -508,17 +532,16 @@ feed:
 	var state string
 	a.db.QueryRow(`SELECT state FROM jobs WHERE id = ?`, j.ID).Scan(&state)
 	if complete || state == "cancelled" {
-		l.counts.Error = a.end(j, complete && l.counts.Errors == 0)
+		text := a.end(j, complete && l.counts.Errors == 0)
+		l.mu.Lock()
+		l.counts.Error = text
+		l.mu.Unlock()
 	}
-	a.mu.Lock()
-	delete(a.running, j.ID)
-	a.mu.Unlock()
-	defer a.rev.Add(1)
-	counts, _ := json.Marshal(l.counts)
+	js, _ := json.Marshal(l.counts)
 	if complete {
-		_, err = a.db.Exec(`UPDATE jobs SET counts = ?, state = 'done', finished = unixepoch() WHERE id = ?`, string(counts), j.ID)
+		_, err = a.db.Exec(`UPDATE jobs SET counts = ?, state = 'done', finished = unixepoch() WHERE id = ?`, string(js), j.ID)
 	} else { // paused, cancelled or shutting down: the state stands
-		_, err = a.db.Exec(`UPDATE jobs SET counts = ? WHERE id = ?`, string(counts), j.ID)
+		_, err = a.db.Exec(`UPDATE jobs SET counts = ? WHERE id = ?`, string(js), j.ID)
 	}
 	return err
 }

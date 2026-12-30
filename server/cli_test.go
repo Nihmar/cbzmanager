@@ -2,7 +2,6 @@ package main
 
 import (
 	"bytes"
-	"context"
 	"fmt"
 	"os"
 	"os/exec"
@@ -136,17 +135,14 @@ func TestNight(t *testing.T) {
 	}
 	a.update(func(s *Settings) { s.NightFrom, s.NightTo = 0, 0 }) // always night
 	before := read(t, filepath.Join(root, "S", "S - 0001.cbz"))
-	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan struct{})
-	go func() { a.work(ctx, "night"); close(done) }()
+	stop := startLanes(t, a, "night")
 	waitJob(t, a, jobs[0].ID)
 	for _, i := range waitJob(t, a, jobs[1].ID) {
 		if i.state != "ok" {
 			t.Errorf("%+v", i)
 		}
 	}
-	cancel()
-	<-done
+	stop()
 	if read(t, filepath.Join(root, "S", "S - 0001.cbz")) != before {
 		t.Error("night work changed a file")
 	}

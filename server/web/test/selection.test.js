@@ -39,3 +39,20 @@ test('the rest', () => {
   assert.equal(s.size, 0)
   assert.equal(s.anchor, null)
 })
+test('on a phone the back gesture ends the selection', () => {
+  const s = new Selection()
+  s.start('b')
+  assert.ok(s.picking && s.has('b'))
+  s.stop()
+  assert.ok(!s.picking && !s.size)
+  const made = []
+  globalThis.CloseWatcher = class { constructor() { made.push(this) } destroy() { this.gone = true } }
+  s.start()
+  s.start('c')
+  assert.equal(made.length, 1)
+  made[0].onclose()
+  assert.ok(!s.picking && !s.size && made[0].gone)
+  s.start('a')
+  assert.equal(made.length, 2)
+  delete globalThis.CloseWatcher
+})

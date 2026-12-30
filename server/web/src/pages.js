@@ -36,3 +36,11 @@ export function parsePages(text, n) {
   }
   return [...out].sort((a, b) => a - b)
 }
+
+// resumeAt picks the file to go on with from the files of a series in reading
+// order: the last one touched, or the one after it when it was read to the end.
+// Nothing left to read gives null.
+export function resumeAt(files) {
+  const i = files.findLastIndex((f) => f.reading)
+  return files[files[i]?.reading.done ? i + 1 : Math.max(i, 0)] ?? null
+}

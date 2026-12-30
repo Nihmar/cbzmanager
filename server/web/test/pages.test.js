@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import { moved, movedTo, numbered, parsePages } from '../src/pages.js'
+import { moved, movedTo, numbered, parsePages, resumeAt } from '../src/pages.js'
 
 // Pages a to e, as they are in the archive, in the order given.
 const book = (order) => [...order].map((id) => ({ id, name: id + '.JPG', n: 'abcde'.indexOf(id) }))
@@ -34,4 +34,11 @@ test('which pages moved', () => {
 test('numbering', () => {
   assert.deepEqual(numbered(book('ba')).map((p) => p.name), ['page_0001.jpg', 'page_0002.jpg'])
   assert.equal(numbered(Array.from({ length: 10000 }, (_, id) => ({ id, name: 'x.png' })))[0].name, 'page_00001.png')
+})
+
+test('the file to go on with', () => {
+  const files = (marks) => [...marks].map((m, i) => ({ i, reading: { d: { done: true }, p: { done: false } }[m] }))
+  for (const [marks, want] of [['...', 0], ['dd.', 2], ['dp.', 1], ['p.d.', 3], ['.d.', 2], ['..p', 2]]) assert.equal(resumeAt(files(marks)).i, want, marks)
+  assert.equal(resumeAt(files('ddd')), null)
+  assert.equal(resumeAt([]), null)
 })

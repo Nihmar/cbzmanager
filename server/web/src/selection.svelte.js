@@ -1,6 +1,9 @@
+import { onBack } from './back.js'
+
 // Selection over a list of ids.
 export class Selection {
   ids = $state.raw(new Set())
+  picking = $state(false) // on a phone taps select only after start()
   anchor = null
 
   has(id) { return this.ids.has(id) }
@@ -12,6 +15,18 @@ export class Selection {
     if (!s.delete(id)) s.add(id)
     this.ids = s
     this.anchor = id
+  }
+  start(id) {
+    this.picking = true
+    if (id !== undefined) this.set([id])
+    // The back gesture leaves the selection, not the page.
+    this.release ??= onBack(() => this.stop())
+  }
+  stop() {
+    this.picking = false
+    this.clear()
+    this.release?.()
+    this.release = null
   }
   // A click never drops the rest of the selection.
   click(id, order, e) {

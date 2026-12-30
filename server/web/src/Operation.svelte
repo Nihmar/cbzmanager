@@ -1,5 +1,5 @@
 <script>
-  import { api, attempt, base, startJob, url } from './app.svelte.js'
+  import { api, attempt, base, phone, startJob, url } from './app.svelte.js'
   import Icon from './Icon.svelte'
   import { count, num, size, t } from './i18n.svelte.js'
   import { parsePages } from './pages.js'
@@ -96,7 +96,7 @@
 {/snippet}
 
 <form class="panel col" onsubmit={start} aria-label={t(title)}>
-  <div class="row"><h2 class="grow">{t(title)}</h2><button type="button" class="icon plain" onclick={onclose} aria-label={t('close')}><Icon name="x" /></button></div>
+  {#if !phone.current}<div class="row"><h2 class="grow">{t(title)}</h2><button type="button" class="icon plain" onclick={onclose} aria-label={t('close')}><Icon name="x" /></button></div>{/if}
   <p class="muted">{targets.length === 1 ? targets[0].name : count(targets.length, 'archive', 'archives')} · {size(sum(targets))}</p>
   {#if chosen.length && chosen.length < files.length}
     <label class="check"><input type="checkbox" bind:checked={everything} /> {t('applyAll')} ({num(files.filter(fits[kind]).length)})</label>
@@ -198,5 +198,5 @@
   .thumbs { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; text-align: center; }
   .test { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   .test img { width: 100%; display: block; border-radius: 3px; }
-  @media (max-width: 720px) { .panel { position: static; max-height: none; border: 0; border-bottom: 1px solid var(--line); } }
+  :global(.phone) .panel { position: static; width: auto; max-height: none; padding: 0; border: 0; }
 </style>

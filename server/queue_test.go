@@ -265,6 +265,61 @@ func TestGate(t *testing.T) {
 	}
 }
 
+func TestCancelAndForgetEverything(t *testing.T) {
+	a, files := queueFixture(t, 2)
+	started, release := slowOperation(t)
+	defer startLanes(t, a)()
+	var ids []int64
+	for _, lane := range []string{"user", "user", "user", "night"} {
+		id, err := a.addJob("slow", lane, files, Params{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, id)
+	}
+	<-started
+	if err := a.control(ids[1], "pause"); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.controlAll("forget"); err != nil { // nothing is over yet
+		t.Fatal(err)
+	}
+	if err := a.controlAll("cancel"); err != nil {
+		t.Fatal(err)
+	}
+	for a.isRunning(ids[0]) {
+		time.Sleep(time.Millisecond)
+	}
+	for _, id := range ids {
+		if s := state(t, a, id).State; s != "cancelled" {
+			t.Errorf("job %d: %s", id, s)
+		}
+	}
+	select {
+	case n := <-started:
+		t.Errorf("%s was started while everything was being stopped", n)
+	default:
+	}
+	close(release)
+	last, err := a.addJob("slow", "", files, Params{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitJob(t, a, last)
+	waiting, _ := a.enqueue("slow", "night", "x", files, Params{})
+	if err := a.controlAll("forget"); err != nil {
+		t.Fatal(err)
+	}
+	if j, _ := a.jobs(`1`); len(j) != 1 || j[0].ID != waiting {
+		t.Errorf("only the waiting job must stay: %d", len(j))
+	}
+	for _, action := range []string{"pause", "retry", ""} {
+		if err := a.controlAll(action); !errors.Is(err, userError("badrequest")) {
+			t.Errorf("%q: %v", action, err)
+		}
+	}
+}
+
 // A job being stopped still needs what the list knows about it.
 func TestForgetWaitsForTheEnd(t *testing.T) {
 	a, files := queueFixture(t, 1)
@@ -277,11 +332,11 @@ func TestForgetWaitsForTheEnd(t *testing.T) {
 	if err := a.control(id, "forget"); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("%v", err)
 	}
-	if s := state(t, a, id).State; s != "cancelled" {
-		t.Errorf("it was forgotten too early: %s", s)
+	if err := a.controlAll("forget"); err != nil || state(t, a, id).State != "cancelled" {
+		t.Errorf("it was forgotten too early: %v", err)
 	}
 	end()
-	if err := a.control(id, "forget"); err != nil {
+	if err := a.controlAll("forget"); err != nil {
 		t.Error(err)
 	}
 	if j, _ := a.jobs(`1`); len(j) != 0 {

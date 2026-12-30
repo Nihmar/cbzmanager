@@ -123,7 +123,7 @@ func ext(name string) string { return strings.ToLower(path.Ext(name)) }
 
 func isImage(name string) bool {
 	switch ext(name) {
-	case ".jpg", ".jpeg", ".png", ".gif", ".bmp", ".webp", ".tif", ".tiff":
+	case ".jpg", ".jpeg", ".png", ".gif", ".bmp", ".webp", ".avif", ".tif", ".tiff":
 		return !strings.HasPrefix(name, "__MACOSX/")
 	}
 	return false

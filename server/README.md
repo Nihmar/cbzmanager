@@ -14,7 +14,8 @@ this repository.
   chapters into volumes (fixed number, own sequence, or covers recognised).
 - **File names**: a whole folder renamed to `Series V001`, `Series - 0001` or
   `Series - 0001 - Title`, after a preview; the old names can be given back.
-- **Page editor**: order, size, colours, cuts, images from the internet.
+- **Page editor**: order, size, colours, cuts, images from the computer
+  or the internet (AVIF becomes WebP).
 - **Background work**: a queue that survives restarts, and night analysis that
   only reads and suggests.
 - **Trash**: originals can be restored for 30 days.

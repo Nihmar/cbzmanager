@@ -82,6 +82,9 @@ Decisions:
 - **Home network or VPN only**, plain HTTP behind one password.
 - **No cgo.** WebP goes through `gen2brain/webp`: the system libwebp when
   present (as fast as cgo), the embedded copy otherwise (3 to 5 times slower).
+- **AVIF is read, never written**: an AVIF picture added to an archive becomes
+  WebP at once (`storePicture`), because few comic readers know the format. Read
+  it only through `decodeAVIF`: the library accepts half files or panics.
 - **Every path from the browser passes through `App.resolve`**: libraries, the
   `-allow` folders (default: the home folder) and the upload folder, links
   followed, hidden folders refused.

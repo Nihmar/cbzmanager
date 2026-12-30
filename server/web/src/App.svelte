@@ -1,84 +1,72 @@
 <script>
+  import { app, link } from './app.svelte.js'
+  import Folder from './Folder.svelte'
+  import Folders from './Folders.svelte'
+  import Icon from './Icon.svelte'
   import { i18n, t } from './i18n.svelte.js'
   import Library from './Library.svelte'
   import Login from './Login.svelte'
+  import Reader from './Reader.svelte'
+  import Settings from './Settings.svelte'
+  import { applyTheme } from './theme.js'
 
-  let data = $state.raw(null)
-  let login = $state(false)
-  let offline = $state(false)
-  let timer
+  const pages = { library: Library, folder: Folder, folders: Folders, settings: Settings }
+  const nav = [['library', 'lib'], ['folders', 'folder'], ['settings', 'gear']]
 
-  async function load() {
-    clearTimeout(timer)
-    try {
-      const r = await fetch('/api/library')
-      login = r.status === 401
-      if (r.ok) data = await r.json()
-      offline = !r.ok && !login
-    } catch {
-      offline = true
-    }
-    // ponytail: polling; server push arrives with the job queue
-    if (offline || (!login && data?.scanning)) timer = setTimeout(load, offline ? 5000 : 1000)
-  }
-
-  async function rescan() {
-    await fetch('/api/scan', { method: 'POST' }).catch(() => {})
-    load()
-  }
-
-  async function logout() {
-    await fetch('/api/logout', { method: 'POST' }).catch(() => {})
-    data = null
-    load()
-  }
+  let Page = $derived(pages[app.route.name] ?? Library)
+  let active = $derived(app.route.from ?? (nav.some(([n]) => n === app.route.name) ? app.route.name : 'library'))
 
   $effect(() => {
     document.documentElement.lang = i18n.lang
     localStorage.lang = i18n.lang
   })
-  load()
+  applyTheme()
 </script>
 
-{#if offline}<p class="offline error" role="alert">{t('offline')}</p>{/if}
+{#if app.offline}<p class="offline error" role="alert">{t('offline')}</p>{/if}
+{#if app.toast}<p class={['toast', { error: app.toast.error }]} role={app.toast.error ? 'alert' : 'status'}>{app.toast.text}</p>{/if}
 
-{#if login}
-  <Login ondone={load} />
-{:else if data}
+{#if app.login}
+  <Login />
+{:else if app.route.name === 'read'}
+  <Reader />
+{:else}
   <div class="shell">
     <nav aria-label="cbzmanager">
-      <div class="brand"><img src="/icon.svg" alt="" width="30" height="30" /> cbzmanager</div>
-      <a href="/" aria-current="page">{t('library')}</a>
-      <div class="foot">
-        <select bind:value={i18n.lang} aria-label={t('language')}>
-          <option value="it">Italiano</option>
-          <option value="en">English</option>
-        </select>
-        <button onclick={logout}>{t('logout')}</button>
-      </div>
+      <a class="brand" href={link('library')}><img src="/icon.svg" alt="" width="30" height="30" /> cbzmanager</a>
+      {#each nav as [name, icon] (name)}
+        <a href={link(name)} aria-current={active === name ? 'page' : undefined} title={t(name)}>
+          <Icon name={icon} size={19} /> <span class="grow label">{t(name)}</span>
+        </a>
+      {/each}
     </nav>
-    <Library {data} {rescan} />
+    <main><Page /></main>
   </div>
 {/if}
 
 <style>
   .shell { display: grid; grid-template-columns: 200px minmax(0, 1fr); min-height: 100vh; }
-  nav {
-    position: sticky; top: 0; height: 100vh; padding: 16px 12px;
-    display: flex; flex-direction: column; gap: 4px;
+  .shell > nav {
+    position: sticky; top: 0; height: 100vh; padding: 16px 12px; display: flex; flex-direction: column; gap: 4px;
     background: var(--panel); border-right: 1px solid var(--line);
   }
-  .brand { display: flex; align-items: center; gap: 10px; padding: 2px 8px 16px; font-size: 16px; font-weight: 700; }
   nav a {
-    display: flex; align-items: center; min-height: 42px; padding: 0 12px; border-radius: 6px;
-    background: var(--accent); color: var(--on-accent); font-weight: 700; text-decoration: none;
+    display: flex; align-items: center; gap: 11px; min-height: 42px; padding: 0 12px; border-radius: 6px;
+    color: var(--text); font-weight: 500; text-decoration: none;
   }
-  .foot { margin-top: auto; display: flex; flex-direction: column; gap: 8px; }
-  .offline { margin: 0; padding: 10px 24px; background: var(--raised); }
+  nav a:hover { background: var(--raised); }
+  nav a[aria-current] { background: var(--accent); color: var(--on-accent); font-weight: 700; }
+  nav .brand { gap: 10px; padding: 2px 8px 16px; font-size: 16px; font-weight: 700; background: none; }
+  main { min-width: 0; display: flex; flex-direction: column; }
+  .offline { padding: 10px 24px; background: var(--raised); }
+  .toast {
+    position: fixed; z-index: 30; left: 50%; bottom: 24px; transform: translateX(-50%); max-width: min(90vw, 560px);
+    padding: 12px 18px; background: var(--raised); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 8px 30px rgb(0 0 0 / 0.4);
+  }
   @media (max-width: 720px) {
-    .shell { grid-template-columns: minmax(0, 1fr); align-content: start; }
-    nav { position: static; height: auto; flex-direction: row; flex-wrap: wrap; align-items: center; border: 0; }
-    .brand { padding: 0 8px; }
-    .foot { margin: 0 0 0 auto; flex-direction: row; }
+    .shell { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
+    .shell > nav { z-index: 10; height: auto; flex-direction: row; align-items: center; padding: 8px 12px; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--line); }
+    nav .brand { padding: 0 6px; font-size: 0; gap: 0; }
+    .label { display: none; }
   }
 </style>

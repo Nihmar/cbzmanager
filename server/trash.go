@@ -433,8 +433,9 @@ func (a *App) rename(path, name string) (string, error) {
 	if err := os.Rename(path, target); err != nil {
 		return "", err
 	}
-	// The contents are the same: keep what is known about them.
-	for _, table := range []string{"info", "thumbs"} {
+	// The contents are the same: keep what is known about them, and the edits
+	// that were not saved yet.
+	for _, table := range []string{"info", "thumbs", "edits", "pictures"} {
 		if _, err := a.db.Exec(`UPDATE OR REPLACE `+table+` SET path = ? WHERE path = ?`, target, path); err != nil {
 			return "", err
 		}

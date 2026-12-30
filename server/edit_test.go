@@ -7,6 +7,7 @@ import (
 	"image"
 	"image/color"
 	"image/png"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -221,5 +222,51 @@ func TestSearch(t *testing.T) {
 	}
 	if got, err := n.search(context.Background(), "all", "q"); err != nil || len(got) != 6 {
 		t.Errorf("all: %d %v", len(got), err)
+	}
+}
+
+func TestRename(t *testing.T) {
+	root := t.TempDir()
+	a := testApp(t, root)
+	p := filepath.Join(root, "S", "S - 1.cbz")
+	writeCBZ(t, p, map[string]string{"1.png": photo(1), "2.png": photo(2)})
+	writeCBZ(t, filepath.Join(root, "S", "taken.cbz"), map[string]string{"1.png": photo(1)})
+	if _, err := a.Thumb(p, 0); err != nil {
+		t.Fatal(err)
+	}
+	pics, err := a.changePage(p, Page{N: 0}, Change{Percent: 50})
+	if err != nil {
+		t.Fatal(err)
+	}
+	st, _ := os.Stat(p)
+	if _, err := a.db.Exec(`INSERT INTO edits VALUES (?, ?, '[]', 1)`, p, etagOf(st)); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"", "x.cbr", "x", "../x.cbz", ".x.cbz", "taken.cbz"} {
+		if _, err := a.rename(p, name); err == nil {
+			t.Errorf("%q must be refused", name)
+		}
+	}
+	if same, err := a.rename(p, "S - 1.cbz"); same != p || err != nil {
+		t.Errorf("the same name: %s %v", same, err)
+	}
+	to, err := a.rename(p, "S - 0001.cbz")
+	if err != nil || to != filepath.Join(root, "S", "S - 0001.cbz") {
+		t.Fatal(to, err)
+	}
+	if _, err := os.Stat(p); !errors.Is(err, fs.ErrNotExist) {
+		t.Error("the old name is still there")
+	}
+	for _, table := range []string{"info", "thumbs", "edits", "pictures"} {
+		var n int
+		if a.db.QueryRow(`SELECT COUNT(*) FROM `+table+` WHERE path = ?`, to).Scan(&n); n != 1 {
+			t.Errorf("%s did not follow: %d rows", table, n)
+		}
+	}
+	if b, err := a.loadPage(to, Page{Picture: pics[0].Picture}); err != nil || len(b) == 0 {
+		t.Errorf("the edited page is lost: %v", err)
+	}
+	if _, err := a.rename(p, "y.cbz"); err == nil {
+		t.Error("a file that is not there cannot be renamed")
 	}
 }

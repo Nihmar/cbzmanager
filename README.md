@@ -19,6 +19,8 @@ for your PC or NAS: one executable, or a Docker container, on port 7777.
 - **Convert**: pages to WebP when that makes them smaller, and CBR to CBZ.
 - **Merge chapters into volumes**: by a fixed number, by your own sequence, or
   where a volume cover is recognised.
+- **Rename files**: a whole folder to standard names, with a preview and a way
+  back.
 - **Edit pages**: order, size, colours, cuts, and covers from nine image sources
   on the internet.
 - **ComicInfo.xml**: edit it, for one file or many, or remove it.

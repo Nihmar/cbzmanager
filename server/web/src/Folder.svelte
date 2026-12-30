@@ -85,8 +85,9 @@
     ['cbr', 'file', scope.some(isCbr)],
     ['comicinfo', 'info', scope.some((f) => !isCbr(f))],
     ['delete', 'trash', scope.some((f) => !isCbr(f))],
+    ['rename', 'edit', true],
   ].filter(([, , fits]) => fits))
-  const title = (kind) => (kind === 'cbr' ? 'cbrTitle' : kind)
+  const title = (kind) => ({ cbr: 'cbrTitle', rename: 'renameAll' }[kind] ?? kind)
 
   const actions = (f) => [
     { label: 'open', icon: 'folder', key: '↵', run: () => open(f) },

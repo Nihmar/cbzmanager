@@ -52,6 +52,7 @@ first start and printed once. For UI work run `npm run dev` next to the server.
 | `comicinfo.go` | Reading and writing `ComicInfo.xml`, unknown elements kept; one or many files |
 | `imagesearch.go` | Image search on nine sources and downloads from public addresses only |
 | `health.go` | What the index says needs attention |
+| `rename.go` | Standard names for the files of a folder: preview, job, undo |
 | `ops.go` | Validate, WebP, CBR to CBZ, ComicInfo removal, page deletion |
 | `night.go` | Unattended analysis: files never checked, covers for merges |
 | `cli.go` | The commands of the desktop app, run through the job queue |
@@ -109,6 +110,12 @@ Decisions:
   volume leaves only when all its chapters are back.
 - **An error of the disk is not a problem of the file** (`diskError`): it is
   never stored, or a share that goes away would mark good archives as damaged.
+- **A folder shows before its archives are read** (`readFolder` with `quick`):
+  files nobody looked into are `pending`, and whatever depends on their contents
+  must wait for the second answer.
+- **The names of a renaming are settled when it is queued** (`Params.Names`):
+  "Tex 016 - Title" is understood from the files around it (`titledFiles`),
+  which change while the job runs. Unclear or taken names are left alone.
 - **Libraries never overlap**: the index has one row per path.
 - **EXIF rotation is applied when decoding** (`upright`), since browsers do it.
 - A series that cannot be read, or a library that suddenly looks empty, keeps

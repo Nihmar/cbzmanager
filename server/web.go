@@ -272,6 +272,7 @@ func (a *App) routes(api *http.ServeMux, auth *Auth) {
 		p, err = a.rename(p, in.Name)
 		return map[string]string{"path": p}, err
 	}))
+	api.HandleFunc("POST /api/names", reply(a.previewNames))
 	api.HandleFunc("GET /api/health", reply(func(*http.Request) (any, error) { return a.health() }))
 	api.HandleFunc("GET /api/webp", func(w http.ResponseWriter, r *http.Request) { // what a page would become
 		p, err := a.queryPath(r)

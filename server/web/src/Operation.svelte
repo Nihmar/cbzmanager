@@ -1,5 +1,5 @@
 <script>
-  import { api, attempt, startJob, url } from './app.svelte.js'
+  import { api, attempt, base, startJob, url } from './app.svelte.js'
   import Icon from './Icon.svelte'
   import { count, num, size, t } from './i18n.svelte.js'
   import { parsePages } from './pages.js'
@@ -12,7 +12,7 @@
   // svelte-ignore state_referenced_locally
   const stored = JSON.parse(localStorage['op_' + kind] ?? '{}')
   let o = $state({ cores: 0, permanent: false, deep: true, skipChecked: true, quality: 0, onlySmaller: true, skipWebp: true, dropInfo: true,
-    rename: true, skipExisting: true, trashSource: false, webp: false, keepInfo: true, renumber: true, ...stored })
+    rename: true, skipExisting: true, trashSource: false, webp: false, keepInfo: true, renumber: true, titles: true, ...stored })
   let pages = $state('')
   let night = $state(false)
   let everything = $state(false)
@@ -21,8 +21,30 @@
 
   attempt(() => api('GET', 'settings')).then((r) => { if (r) { cpus = r.cpus; o.quality ||= r.settings.quality } })
 
+  // Standard names: the server works them out, the job uses the same ones.
+  // svelte-ignore state_referenced_locally
+  let series = $state(base(files[0]?.path.slice(0, -files[0].name.length - 1) ?? ''))
+  let plan = $state.raw(null)
+  let planError = $state('')
+  $effect(() => {
+    if (kind !== 'rename') return
+    const ask = { paths: targets.map((f) => f.path), params: { series, titles: o.titles } }
+    let old = false
+    const timer = setTimeout(async () => {
+      try {
+        const r = await api('POST', 'names', {}, ask)
+        if (!old) { plan = r; planError = '' }
+      } catch (e) {
+        if (!old) { plan = null; planError = e.message }
+      }
+    }, 250)
+    return () => { old = true; clearTimeout(timer) }
+  })
+  let renamed = $derived((plan ?? []).filter((n) => !n.note))
+  const noted = (note) => (plan ?? []).filter((n) => n.note === note)
+
   const cbr = (f) => /\.cbr$/i.test(f.name)
-  const fits = { validate: () => true, webp: (f) => !cbr(f), cbr, comicinfo: (f) => !cbr(f) && f.comicinfo, delete: (f) => !cbr(f) }
+  const fits = { validate: () => true, webp: (f) => !cbr(f), cbr, comicinfo: (f) => !cbr(f) && f.comicinfo, delete: (f) => !cbr(f), rename: () => true }
   let scope = $derived(chosen.length && !everything ? chosen : files)
   let targets = $derived(scope.filter(fits[kind]))
   let toRead = $derived(kind !== 'validate' || !o.skipChecked ? targets : targets.filter((f) => f.depth !== 'deep' && (o.deep || f.depth !== 'quick')))
@@ -32,7 +54,7 @@
   let doomedPages = $derived(doomed.reduce((n, [, p]) => n + (p?.length ?? 0), 0))
   // These two depend on what is inside the archives, which may still be unread.
   let reading = $derived(['comicinfo', 'delete'].includes(kind) && scope.some((f) => f.pending))
-  let ready = $derived(targets.length > 0 && !reading && (kind !== 'delete' || doomedPages > 0))
+  let ready = $derived(targets.length > 0 && !reading && (kind !== 'delete' || doomedPages > 0) && (kind !== 'rename' || renamed.length > 0))
 
   async function tryPage() {
     const f = targets[0]
@@ -61,6 +83,7 @@
       cbr: { overwrite: !o.skipExisting, trashSource: o.trashSource, webp: o.webp, keepInfo: o.keepInfo },
       comicinfo: { permanent: o.permanent },
       delete: { pages, keepNames: !o.renumber, permanent: o.permanent },
+      rename: { series, titles: o.titles },
     }[kind]
     if (await startJob(kind, targets.map((f) => f.path), { ...params, cores: o.cores }, night ? 'night' : 'user')) onclose()
   }
@@ -129,6 +152,25 @@
       </div>
     {/if}
     {@render check('renumber', 'renumber')}
+  {:else if kind === 'rename'}
+    <label class="field">{t('seriesName')} <input bind:value={series} required spellcheck="false" /></label>
+    {@render check('titles', 'keepTitles', 'keepTitlesHint')}
+    {#if planError}<p class="error" role="alert">{planError}</p>
+    {:else if !plan}<p class="muted">{t('loading')}</p>
+    {:else}
+      <h3>{t('newNames')}: {num(renamed.length)}</h3>
+      <ul class="list small names">
+        {#each renamed.slice(0, 200) as n (n.path)}<li><span class="muted">{base(n.path)}</span><br />{n.name}</li>{/each}
+        {#if renamed.length > 200}<li class="muted">…</li>{/if}
+      </ul>
+      {#each [['conflict', 'namesConflict'], ['unknown', 'namesUnknown']] as [note, label] (note)}
+        {#if noted(note).length}
+          <details><summary>{t(label)}: {num(noted(note).length)}</summary>
+            <ul class="list small">{#each noted(note).slice(0, 200) as n (n.path)}<li>{base(n.path)}</li>{/each}</ul></details>
+        {/if}
+      {/each}
+      {#if noted('same').length}<p class="muted small">{t('namesSame')}: {num(noted('same').length)}</p>{/if}
+    {/if}
   {/if}
 
   {#if ['webp', 'comicinfo', 'delete'].includes(kind)}
@@ -137,12 +179,12 @@
       <label class="check"><input type="radio" bind:group={o.permanent} value={true} /> {t('forGood')}</label>
     </fieldset>
   {/if}
-  <label class="field">{t('coresLabel')}
+  {#if kind !== 'rename'}<label class="field">{t('coresLabel')}
     <select bind:value={o.cores}><option value={0}>{t('automatic')}</option>{#each [1, 2, 4, 8, 16].filter((n) => n <= cpus) as n (n)}<option value={n}>{n}</option>{/each}</select>
-  </label>
+  </label>{/if}
   <p class="muted small">{t('backgroundHint')}</p>
   <div class="row">
-    <button class={['grow', o.permanent && kind !== 'validate' && kind !== 'cbr' ? 'danger' : 'primary']} disabled={!ready}>{t({ validate: 'start', webp: 'convert', cbr: 'convert', comicinfo: 'remove', delete: 'delete' }[kind])}</button>
+    <button class={['grow', o.permanent && kind !== 'validate' && kind !== 'cbr' ? 'danger' : 'primary']} disabled={!ready}>{t({ validate: 'start', webp: 'convert', cbr: 'convert', comicinfo: 'remove', delete: 'delete', rename: 'rename' }[kind])}</button>
     <button type="button" onclick={onclose}>{t('cancel')}</button>
   </div>
 </form>
@@ -152,6 +194,7 @@
   fieldset { margin: 0; padding: 0; border: 0; display: flex; flex-direction: column; gap: 10px; }
   legend { padding: 0 0 8px; color: var(--muted); font-size: 13px; }
   .list { max-height: 260px; overflow: auto; margin: 0; padding: 0; list-style: none; gap: 6px; overflow-wrap: anywhere; }
+  .names li { padding: 6px 0; border-top: 1px solid var(--line); }
   .thumbs { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; text-align: center; }
   .test { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   .test img { width: 100%; display: block; border-radius: 3px; }

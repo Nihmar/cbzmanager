@@ -22,11 +22,12 @@
 
   let j = $derived(data?.job)
   let rows = $derived((data?.items ?? []).filter((i) => filter === 'all' || i.state === filter))
-  let sizes = $derived(j && !['validate', 'merge', 'covers', 'metadata'].includes(j.kind))
+  let sizes = $derived(j && !['validate', 'merge', 'covers', 'metadata', 'rename'].includes(j.kind))
 
   const note = (i) => {
     if (i.problems?.length) return i.problems.map(problemText).join('; ')
     if (i.note) { const k = t('note_' + i.note); return k === 'note_' + i.note ? errorText(i.note) : k }
+    if (j.kind === 'rename' && i.output) return `${t('was')} ${base(i.path)}`
     if (!i.changed || j.kind === 'metadata') return ''
     if (j.kind === 'covers') return `${t('coversFound')}: ${count(i.changed, 'volume', 'volumes')}`
     return j.kind === 'merge' ? count(i.changed, 'chapter', 'chapters') : `${num(i.changed)} ${t('pagesChanged')}`
@@ -38,13 +39,14 @@
     if (r) { toast(`${t('restored')}: ${count(r.files, 'file', 'files')}`); load() }
   }
   async function retry() { if (await attempt(() => api('POST', 'job', { id, do: 'retry' }))) go('jobs') }
+  async function undo() { if (await attempt(() => api('POST', 'job', { id, do: 'undo' }))) go('jobs') }
   async function forget() { if (await attempt(() => api('POST', 'job', { id, do: 'forget' }))) go('jobs') }
   async function csv() {
     const all = await attempt(() => api('GET', 'job', { id, all: 1 }))
     if (!all) return
     // A leading quote keeps a spreadsheet from running a name as a formula.
     const cell = (v) => `"${String(v ?? '').replace(/^(?=[=+@\t\r-])/, "'").replaceAll('"', '""')}"`
-    const lines = [['path', 'outcome', 'note', 'before', 'after'], ...all.items.map((i) => [i.path, i.state, note(i), i.before, i.after])]
+    const lines = [['path', 'outcome', 'note', 'before', 'after'], ...all.items.map((i) => [j.kind === 'rename' && i.output ? i.output : i.path, i.state, note(i), i.before, i.after])]
     const a = document.createElement('a')
     a.href = URL.createObjectURL(new Blob(['\ufeff', lines.map((l) => l.map(cell).join(',')).join('\r\n')], { type: 'text/csv' }))
     a.download = `cbzmanager-${j.kind}-${id}.csv`
@@ -56,6 +58,7 @@
 <Header title={j ? `${t('job_' + j.kind)} · ${j.label}` : t('jobs')} crumbs={[[t('jobs'), link('jobs')]]}
   sub={j && (j.finished ? `${t('state_' + j.state)} ${when(j.finished)} · ${duration(j.finished - j.started)}` : t('state_' + j.state))}>
   {#if data?.saved && j.finished}<button onclick={restore}><Icon name="undo" /> {t('restoreOriginals')}</button>{/if}
+  {#if j?.finished && j.kind === 'rename' && j.counts.ok}<button onclick={undo}><Icon name="undo" /> {t('undoNames')}</button>{/if}
   {#if j?.finished && j.counts.errors}<button onclick={retry}><Icon name="rev" /> {t('retry')}</button>{/if}
   {#if data?.items.length}<a class="button" href={link('folder', { path: parent(data.items[0].output || data.items[0].path) })}><Icon name="folder" /> {t('openIt')}</a>{/if}
   {#if j?.finished}<button class="icon" onclick={forget} title={t('forget')} aria-label={t('forget')}><Icon name="x" /></button>{/if}

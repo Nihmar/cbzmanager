@@ -156,3 +156,25 @@ func TestScanKeepsIndexWhenDiskIsGone(t *testing.T) {
 		t.Errorf("index lost: %+v", s)
 	}
 }
+
+func TestHealth(t *testing.T) {
+	a, root := testLibrary(t)
+	writeCBZ(t, filepath.Join(root, "Pluto", "Pluto - 0001_OLD.cbz"), map[string]string{"1.gif": gifPage})
+	writeCBZ(t, filepath.Join(root, "Pluto", "Pluto.cbz"), map[string]string{"notes.txt": "x"})
+	mustScan(t, a)
+	if err := a.update(func(s *Settings) { s.PerVolume = 1 }); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := a.readFolder(filepath.Join(root, "Pluto")); err != nil {
+		t.Fatal(err)
+	}
+	h, err := a.health()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]int{"damaged": 1, "backup": 1, "names": 1, "cbr": 0, "merge": 2, "wide": 0} {
+		if l := h.(map[string]any)["issues"].(map[string]issues)[name]; l.Count != want || len(l.Rows) != want {
+			t.Errorf("%s: %+v", name, l)
+		}
+	}
+}

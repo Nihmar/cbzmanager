@@ -47,6 +47,7 @@ first start and printed once. For UI work run `npm run dev` next to the server.
 | `files.go` | Writing new files and reading them back |
 | `trash.go` | Replacing, removing, restoring and renaming archives; recovery after a crash |
 | `jobs.go` | Persistent job queue with two lanes (user, night), live events |
+| `health.go` | What the index says needs attention |
 | `ops.go` | Validate, WebP, CBR to CBZ, ComicInfo removal, page deletion |
 | `auth.go` | Password and signed session cookies |
 | `web.go` | HTTP API and the embedded UI |

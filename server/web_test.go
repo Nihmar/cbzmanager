@@ -2,15 +2,19 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"image"
 	"image/color"
 	"image/png"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
 
 func pngPage(t *testing.T, w, h int, c color.Color) string {
@@ -132,6 +136,86 @@ func TestServer(t *testing.T) {
 	}
 	if other, _, err := newAuth(l.db, "new"); err != nil || bytes.Equal(other.hash, a.hash) {
 		t.Errorf("the password was not changed: %v", err)
+	}
+}
+
+// client talks to the whole server as a browser that has logged in.
+type client struct {
+	t      *testing.T
+	app    *App
+	auth   *Auth
+	h      http.Handler
+	cookie string
+}
+
+func newClient(t *testing.T, a *App) *client {
+	t.Helper()
+	auth, _, err := newAuth(a.db, "test password")
+	if err != nil {
+		t.Fatal(err)
+	}
+	auth.failDelay = 0
+	w := httptest.NewRecorder()
+	auth.setCookie(w, time.Hour)
+	cookie, _, _ := strings.Cut(w.Header().Get("Set-Cookie"), ";")
+	return &client{t, a, auth, newHandler(a, auth), cookie}
+}
+
+func (c *client) request(method, what string, q url.Values, body string) *httptest.ResponseRecorder {
+	r := httptest.NewRequest(method, "/api/"+what+"?"+q.Encode(), strings.NewReader(body))
+	r.Header.Set("Cookie", c.cookie)
+	w := httptest.NewRecorder()
+	c.h.ServeHTTP(w, r)
+	return w
+}
+
+// do checks the status and returns the JSON of the answer.
+func (c *client) do(method, what string, q url.Values, body string, want int) (v map[string]any) {
+	c.t.Helper()
+	w := c.request(method, what, q, body)
+	if w.Code != want {
+		c.t.Fatalf("%s %s %v %s: %d instead of %d: %s", method, what, q, body, w.Code, want, w.Body)
+	}
+	json.Unmarshal(w.Body.Bytes(), &v)
+	return v
+}
+
+// with builds a query from pairs of names and values.
+func with(pairs ...string) url.Values {
+	q := url.Values{}
+	for i := 0; i < len(pairs); i += 2 {
+		q.Set(pairs[i], pairs[i+1])
+	}
+	return q
+}
+
+func TestSettingsEndpoint(t *testing.T) {
+	a, root := testLibrary(t)
+	c := newClient(t, a)
+	c.do("PUT", "settings", nil, `{"quality":60,"trashDays":10,"rescan":null,"libraries":[],"nightCheck":false}`, 204)
+	want := defaultSettings()
+	want.Libraries, want.Quality, want.TrashDays, want.NightCheck = []string{root}, 60, 10, false
+	if got := a.Settings(); !reflect.DeepEqual(got, want) {
+		t.Errorf("got %+v, want %+v", got, want)
+	}
+	// Fields left empty keep their values, impossible ones are brought in range.
+	c.do("PUT", "settings", nil, `{"quality":null,"trashDays":null,"perVolume":-3,"nightFrom":99,"cores":0,"memoryMB":1}`, 204)
+	want.PerVolume, want.NightFrom, want.Cores, want.MemoryMB = 1, 23, 1, 256
+	if got := a.Settings(); !reflect.DeepEqual(got, want) {
+		t.Errorf("got %+v, want %+v", got, want)
+	}
+	c.do("PUT", "settings", nil, `nonsense`, 400)
+	if v := c.do("GET", "settings", nil, "", 200)["settings"].(map[string]any); v["quality"] != 60.0 {
+		t.Errorf("%v", v)
+	}
+	// They survive a restart.
+	b, err := openApp(a.dataDir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.db.Close()
+	if got := b.Settings(); !reflect.DeepEqual(got, want) {
+		t.Errorf("after a restart: %+v", got)
 	}
 }
 

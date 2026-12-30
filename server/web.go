@@ -292,9 +292,9 @@ func (a *App) routes(api *http.ServeMux, auth *Auth) {
 		return map[string]any{"settings": a.Settings(), "cpus": numCPU, "data": a.dataDir}, nil
 	}))
 	api.HandleFunc("PUT /api/settings", reply(func(r *http.Request) (any, error) {
-		in, err := readJSON[Settings](r)
-		if err != nil {
-			return nil, err
+		in := a.Settings() // an emptied field arrives as null and changes nothing
+		if json.NewDecoder(io.LimitReader(r.Body, 8<<20)).Decode(&in) != nil {
+			return nil, userError("badrequest")
 		}
 		return nil, a.update(func(s *Settings) {
 			in.Libraries, in.Recent = s.Libraries, s.Recent // these have their own endpoints

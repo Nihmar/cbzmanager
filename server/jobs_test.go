@@ -292,6 +292,35 @@ func TestQueue(t *testing.T) {
 	}
 }
 
+// A new job must not share its number, and so its trash, with a forgotten one.
+func TestJobNumbersAreNotReused(t *testing.T) {
+	root := t.TempDir()
+	a := testApp(t, root)
+	p := filepath.Join(root, "S", "S - 0001.cbz")
+	writeCBZ(t, p, map[string]string{"1.gif": gifPage + "1", "2.gif": gifPage + "2", "3.gif": gifPage + "3"})
+	startLanes(t, a)
+	var ids [2]int64
+	for i := range ids {
+		var err error
+		if ids[i], err = a.addJob("delete", "", []string{p}, Params{Pages: "1"}); err != nil {
+			t.Fatal(err)
+		}
+		waitJob(t, a, ids[i])
+		if err := a.control(ids[i], "forget"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if ids[0] == ids[1] {
+		t.Fatalf("both jobs are number %d", ids[0])
+	}
+	if n, err := a.restore(`batch = ?`, ids[1]); n != 1 || err != nil {
+		t.Errorf("restored %d: %v", n, err)
+	}
+	if got := names(t, p); len(got) != 2 {
+		t.Errorf("only the last change should be undone: %v", got)
+	}
+}
+
 func TestParsePages(t *testing.T) {
 	for text, want := range map[string][]int{
 		"1, 4, 7-10, 15": {1, 4, 7, 8, 9, 10}, "last": {10}, "ultime 2": {9, 10}, "2 - 3;last 1": {2, 3, 10}, "99": {},

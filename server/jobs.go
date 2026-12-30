@@ -323,7 +323,10 @@ func (a *App) enqueue(kind, lane, label string, items []string, p Params) (int64
 		return 0, err
 	}
 	defer tx.Rollback()
-	r, err := tx.Exec(`INSERT INTO jobs (kind, label, params, lane, state, created, counts) VALUES (?, ?, ?, ?, 'queued', ?, ?)`,
+	// The number of a job is also the batch of its files in the trash, so one
+	// that still has files there is never given again.
+	r, err := tx.Exec(`INSERT INTO jobs (id, kind, label, params, lane, state, created, counts) VALUES
+		(1 + MAX(COALESCE((SELECT MAX(id) FROM jobs), 0), COALESCE((SELECT MAX(batch) FROM trash), 0)), ?, ?, ?, ?, 'queued', ?, ?)`,
 		kind, label, string(params), lane, time.Now().Unix(), string(counts))
 	if err != nil {
 		return 0, err

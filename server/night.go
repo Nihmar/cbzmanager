@@ -11,7 +11,8 @@ import (
 // Night work reads and suggests; it never changes a file.
 const nightSchema = `
 -- Volumes recognised by their covers; valid while the series has that many chapters.
-CREATE TABLE IF NOT EXISTS suggestions (series TEXT PRIMARY KEY, chapters INTEGER NOT NULL, sizes TEXT NOT NULL);
+DROP TABLE IF EXISTS suggestions; -- found by an older rule
+CREATE TABLE IF NOT EXISTS suggested (series TEXT PRIMARY KEY, chapters INTEGER NOT NULL, sizes TEXT NOT NULL);
 -- How many files each night managed to check.
 CREATE TABLE IF NOT EXISTS nights (day TEXT PRIMARY KEY, checked INTEGER NOT NULL) WITHOUT ROWID;`
 
@@ -91,7 +92,7 @@ func (a *App) nightly(now time.Time) error {
 // ponytail: the number of chapters stands for their contents
 func (a *App) queueCovers(lane string) (int, error) {
 	return a.queueFound("covers", lane, `SELECT series FROM files GROUP BY series HAVING SUM(kind = 'chapter') >= ?
-		AND SUM(kind = 'chapter') <> ifnull((SELECT chapters FROM suggestions s WHERE s.series = files.series), -1)
+		AND SUM(kind = 'chapter') <> ifnull((SELECT chapters FROM suggested s WHERE s.series = files.series), -1)
 		ORDER BY series`, Params{}, a.Settings().PerVolume)
 }
 
@@ -135,7 +136,7 @@ func findCovers(t *task, dir string) (Result, error) {
 		return Result{}, t.ctx.Err()
 	}
 	js, _ := json.Marshal(sizes)
-	if _, err := t.db.Exec(`INSERT OR REPLACE INTO suggestions VALUES (?, ?, ?)`, dir, known, string(js)); err != nil {
+	if _, err := t.db.Exec(`INSERT OR REPLACE INTO suggested VALUES (?, ?, ?)`, dir, known, string(js)); err != nil {
 		return Result{}, err
 	}
 	if sizes == nil {

@@ -1,11 +1,13 @@
 package main
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"image/jpeg"
 	"io/fs"
 	"log"
 	"math"
@@ -323,9 +325,12 @@ func (a *App) undoMerge(id string) (int, error) {
 	return n, err
 }
 
-// covers finds the chapters that seem to start with the cover of a volume.
-func (a *App) covers(ctx context.Context, dir string, chapters []chapter) []bool {
-	out := make([]bool, len(chapters))
+// covers grades how much the first page of each chapter looks like the cover of
+// a volume, 0 being not at all. In a black and white series any colour tells a
+// cover, however pale; where most chapters begin in colour it tells nothing. A
+// picture that opens several chapters is a page of the translators.
+func (a *App) covers(ctx context.Context, dir string, chapters []chapter) []int {
+	grades, first := make([]int, len(chapters)), make([]string, len(chapters))
 	var wg sync.WaitGroup
 	slots := make(chan struct{}, 16)
 	for i, c := range chapters {
@@ -335,35 +340,67 @@ func (a *App) covers(ctx context.Context, dir string, chapters []chapter) []bool
 			if ctx.Err() != nil {
 				return
 			}
-			p := filepath.Join(dir, c.Name)
-			if _, err := a.Thumb(p, coverPage); err != nil {
+			jpg, err := a.Thumb(filepath.Join(dir, c.Name), coverPage)
+			if err != nil {
 				return
 			}
-			a.db.QueryRow(`SELECT cover = 1 FROM info WHERE path = ?`, p).Scan(&out[i])
+			defer a.cpu.acquire(1)()
+			if m, err := jpeg.Decode(bytes.NewReader(jpg)); err == nil {
+				grades[i], first[i] = colourOf(m), string(jpg)
+			}
 		})
 	}
 	wg.Wait()
+	return onlyCovers(grades, first)
+}
+
+func onlyCovers(grades []int, first []string) []int {
+	coloured, times := 0, map[string]int{}
+	for i, g := range grades {
+		if g > 0 {
+			coloured++
+			times[first[i]]++
+		}
+	}
+	out := make([]int, len(grades))
+	if coloured*5 > len(grades)*2 {
+		return out
+	}
+	for i, g := range grades {
+		if times[first[i]] == 1 {
+			out[i] = g
+		}
+	}
 	return out
 }
 
 // suggest divides chapters where covers were found. Chapters may have coloured
-// pages of their own, so a cover right after another is not believed.
-func suggest(covers []bool) (sizes []int) {
+// pages of their own: of two close to each other only one is believed, the
+// first unless the other looks more like a cover.
+func suggest(covers []int) (sizes []int) {
 	const least = 3 // chapters in a volume
-	from, found := 0, 0
+	starts, found := []int{0}, 0
 	for i, c := range covers {
-		if c {
-			found++
+		if c == 0 {
+			continue
 		}
-		if c && i-from >= least && len(covers)-i >= least {
-			sizes = append(sizes, i-from)
-			from = i
+		found++
+		last := len(starts) - 1
+		switch {
+		case len(covers)-i < least:
+		case i-starts[last] >= least:
+			starts = append(starts, i)
+		case last > 0 && c > covers[starts[last]]:
+			starts[last] = i
 		}
 	}
-	if found < 2 || len(sizes) == 0 {
+	if found < 2 || len(starts) == 1 {
 		return nil
 	}
-	return append(sizes, len(covers)-from)
+	for i, s := range starts[1:] {
+		sizes = append(sizes, s-starts[i])
+	}
+	return append(sizes, len(covers)-starts[len(starts)-1])
 }
 
 // usualSize is perVolume, or the number in the settings for a series that has

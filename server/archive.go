@@ -243,7 +243,6 @@ type Info struct {
 	WebP      int       `json:"webp"`
 	ComicInfo bool      `json:"comicinfo"`
 	Wide      int       `json:"wide"`
-	Cover     int       `json:"cover"`
 	Depth     string    `json:"depth"`
 	Problems  []Problem `json:"problems"`
 	etag      string
@@ -262,17 +261,17 @@ func (a *App) saveInfo(p string, i *Info) error {
 	if err != nil {
 		return err
 	}
-	_, err = a.db.Exec(`INSERT OR REPLACE INTO info VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		p, filepath.Dir(p), i.etag, i.Pages, i.WebP, i.ComicInfo, i.Wide, i.Cover, i.Depth, string(js))
+	_, err = a.db.Exec(`INSERT OR REPLACE INTO info (path, dir, etag, pages, webp, comicinfo, wide, depth, problems) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		p, filepath.Dir(p), i.etag, i.Pages, i.WebP, i.ComicInfo, i.Wide, i.Depth, string(js))
 	return err
 }
 
-const infoColumns = `path, etag, pages, webp, comicinfo, wide, cover, depth, problems`
+const infoColumns = `path, etag, pages, webp, comicinfo, wide, depth, problems`
 
 func scanInfo(row interface{ Scan(...any) error }) (p string, i *Info, err error) {
 	i = &Info{}
 	var js string
-	if err = row.Scan(&p, &i.etag, &i.Pages, &i.WebP, &i.ComicInfo, &i.Wide, &i.Cover, &i.Depth, &js); err != nil {
+	if err = row.Scan(&p, &i.etag, &i.Pages, &i.WebP, &i.ComicInfo, &i.Wide, &i.Depth, &js); err != nil {
 		return "", nil, err
 	}
 	i.Problems, err = parseProblems(js)
@@ -291,7 +290,7 @@ func (a *App) info(p string, st fs.FileInfo) (*Info, error) {
 	if err == nil || !errors.Is(err, sql.ErrNoRows) {
 		return i, err
 	}
-	i = &Info{etag: etagOf(st), Wide: -1, Cover: -1, Problems: []Problem{}}
+	i = &Info{etag: etagOf(st), Wide: -1, Problems: []Problem{}}
 	ar, err := openArchive(p)
 	if err != nil {
 		if diskError(err) {
@@ -423,9 +422,9 @@ func (a *App) readFolder(dir string, quick bool) (files []FileInfo, dirs []Folde
 		pending := false
 		if i == nil || i.etag != etagOf(st) {
 			if quick {
-				i, pending = &Info{Wide: -1, Cover: -1, Problems: []Problem{}}, true
+				i, pending = &Info{Wide: -1, Problems: []Problem{}}, true
 			} else if i, err = a.info(p, st); err != nil {
-				i = &Info{Wide: -1, Cover: -1, Problems: []Problem{{Error: errText(err)}}}
+				i = &Info{Wide: -1, Problems: []Problem{{Error: errText(err)}}}
 			}
 		}
 		kind, number := classify(list[n].Name())

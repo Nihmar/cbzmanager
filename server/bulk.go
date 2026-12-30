@@ -65,7 +65,7 @@ func (a *App) bulkRows() ([]BulkRow, error) {
 		return nil, err
 	}
 	covers := map[string][]int{}
-	if err := a.each2(`SELECT series, sizes FROM suggestions s
+	if err := a.each2(`SELECT series, sizes FROM suggested s
 		WHERE chapters = (SELECT COUNT(*) FROM files WHERE series = s.series AND kind = 'chapter')`, func(series, js string) {
 		var sizes []int
 		json.Unmarshal([]byte(js), &sizes)

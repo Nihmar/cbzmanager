@@ -63,15 +63,34 @@ func seriesTag(name string) string {
 }
 
 func TestSuggest(t *testing.T) {
-	covers := make([]bool, 26)
-	for _, i := range []int{1, 6, 7, 12, 17, 22} { // 7 is a coloured page
-		covers[i-1] = true
+	for _, c := range []struct {
+		covers string // the grade of every chapter
+		want   []int
+	}{
+		{"20000221000200002000020000", []int{5, 6, 5, 5, 5}}, // two coloured pages after a cover
+		{"10010010", []int{3, 5}},                            // two chapters are no volume
+		{"0000120000", []int{5, 5}},                          // the second looks more like a cover
+		{"0120000000", nil},
+		{"0000210000", []int{4, 6}},
+		{"0000100000", nil}, {"1000000000", nil}, {"0000000000", nil}, {"", nil},
+	} {
+		grades := []int{}
+		for _, r := range c.covers {
+			grades = append(grades, int(r-'0'))
+		}
+		if got := suggest(grades); !slices.Equal(got, c.want) {
+			t.Errorf("%s: %v, want %v", c.covers, got, c.want)
+		}
 	}
-	if got := suggest(covers); !slices.Equal(got, []int{5, 6, 5, 5, 5}) {
-		t.Errorf("%v", got)
+}
+
+func TestOnlyCovers(t *testing.T) {
+	first := []string{"a", "b", "ad", "ad", "e", "f", "g", "h", "i", "j"}
+	if got := onlyCovers([]int{2, 0, 1, 1, 0, 1, 0, 0, 0, 0}, first); !slices.Equal(got, []int{2, 0, 0, 0, 0, 1, 0, 0, 0, 0}) {
+		t.Errorf("a repeated page is no cover: %v", got)
 	}
-	if got := suggest(make([]bool, 26)); got != nil {
-		t.Errorf("no covers: %v", got)
+	if got := onlyCovers([]int{2, 2, 1, 1, 1, 0, 0, 0, 0, 0}, first); slices.Max(got) != 0 {
+		t.Errorf("a coloured series: %v", got)
 	}
 }
 
@@ -340,11 +359,11 @@ func coverFixture(t *testing.T) (*App, string) {
 	t.Helper()
 	root := t.TempDir()
 	a, dir := testApp(t, root), filepath.Join(root, "S")
-	cover, page := pngPage(t, 100, 150, color.RGBA{200, 40, 30, 255}), pngPage(t, 100, 150, color.White)
+	page := pngPage(t, 100, 150, color.White)
 	for n := range 9 {
 		first := page
 		if n%3 == 0 {
-			first = cover
+			first = pngPage(t, 100, 150, color.RGBA{200, uint8(20 * n), 30, 255})
 		}
 		writeCBZ(t, filepath.Join(dir, fmt.Sprintf("S - %04d.cbz", n+1)), map[string]string{"1.png": first, "2.png": page})
 	}
@@ -355,7 +374,7 @@ func coverFixture(t *testing.T) (*App, string) {
 func TestCoversSuggestVolumes(t *testing.T) {
 	a, dir := coverFixture(t)
 	c := newClient(t, a)
-	if v := c.do("GET", "merge/covers", with("path", dir, "series", "S"), "", 200); fmt.Sprint(v["sizes"]) != "[3 3 3]" || fmt.Sprint(v["covers"]) != "[true false false true false false true false false]" {
+	if v := c.do("GET", "merge/covers", with("path", dir, "series", "S"), "", 200); fmt.Sprint(v["sizes"]) != "[3 3 3]" || fmt.Sprint(v["covers"]) != "[2 0 0 2 0 0 2 0 0]" {
 		t.Errorf("%v", v)
 	}
 	a.update(func(s *Settings) { s.NightFrom, s.NightTo, s.NightCheck = 0, 0, false })

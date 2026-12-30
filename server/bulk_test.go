@@ -28,7 +28,7 @@ func TestBulkMerge(t *testing.T) {
 	writeCBZ(t, filepath.Join(going, "Going V002.cbz"), map[string]string{"1.gif": gifPage})
 	mustScan(t, a)
 	for p, js := range map[string][2]any{covered: {9, "[2,3,4]"}, plain: {24, "[]"}, stale: {7, "[3,4]"}} {
-		if _, err := a.db.Exec(`INSERT INTO suggestions (series, sizes, chapters) VALUES (?, ?, ?)`, p, js[1], js[0]); err != nil {
+		if _, err := a.db.Exec(`INSERT INTO suggested (series, sizes, chapters) VALUES (?, ?, ?)`, p, js[1], js[0]); err != nil {
 			t.Fatal(err)
 		}
 	}

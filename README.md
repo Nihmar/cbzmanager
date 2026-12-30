@@ -14,11 +14,12 @@ for your PC or NAS: one executable, or a Docker container, on port 7777.
 ## What it does
 
 - **Library**: one folder with a subfolder per series, with covers, search and a
-  reader. It works from a phone or a tablet too.
+  reader that remembers where you stopped. It works from a phone or a tablet
+  too, and reading apps can use the library through OPDS.
 - **Validate**: finds damaged archives and pages, and lists what needs attention.
 - **Convert**: pages to WebP when that makes them smaller, and CBR to CBZ.
 - **Merge chapters into volumes**: by a fixed number, by your own sequence, or
-  where a volume cover is recognised.
+  where a volume cover is recognised; also for many series from one page.
 - **Rename files**: a whole folder to standard names, with a preview and a way
   back.
 - **Edit pages**: order, size, colours, cuts, and covers from nine image sources

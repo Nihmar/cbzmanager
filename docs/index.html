@@ -6,9 +6,9 @@
     <title>cbzmanager — comic archive manager for CBZ and CBR</title>
     <meta
       name="description"
-      content="cbzmanager browses, validates, converts, merges and edits comic archives (CBZ/CBR). A Lazarus desktop app and a Flutter port for Android, Linux and Windows, plus a headless CLI."
+      content="cbzmanager manages a library of comic archives (CBZ/CBR) from the browser: read, validate, convert, merge and edit. One executable or a Docker container, plus a command line."
     />
-    <meta name="theme-color" content="#312e81" />
+    <meta name="theme-color" content="#15171b" />
     <link rel="icon" href="assets/cbzmanager.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="style.css" />
   </head>
@@ -37,12 +37,17 @@
         <div>
           <h1>cbzmanager</h1>
           <p class="lead">
-            A comic archive manager for CBZ and CBR files: browse the library,
-            validate every page, convert to WebP, merge chapters into volumes,
-            edit pages in place — on the desktop, on Android and over SMB
-            shares.
+            A comic archive manager for CBZ and CBR files, in your browser: browse
+            and read the library, validate every page, convert to WebP, merge
+            chapters into volumes and edit pages. It runs on your PC or NAS, as
+            one executable or in Docker.
           </p>
           <div class="badges">
+            <a href="https://github.com/Nihmar/cbzmanager/actions/workflows/server.yml"
+              ><img
+                src="https://github.com/Nihmar/cbzmanager/actions/workflows/server.yml/badge.svg"
+                alt="Server CI status"
+            /></a>
             <a href="https://github.com/Nihmar/cbzmanager/actions/workflows/flutter.yml"
               ><img
                 src="https://github.com/Nihmar/cbzmanager/actions/workflows/flutter.yml/badge.svg"
@@ -70,8 +75,8 @@
             >
             <a
               class="btn btn-ghost"
-              href="https://github.com/Nihmar/cbzmanager#readme"
-              >Read the README</a
+              href="https://github.com/Nihmar/cbzmanager/blob/main/server/README.md"
+              >Read the guide</a
             >
             <a class="btn btn-ghost" href="#cli">Try the CLI</a>
           </div>
@@ -84,15 +89,29 @@
 
     <main class="wrap">
       <section id="apps">
-        <h2>Two front-ends, one toolkit</h2>
+        <h2>One server, any browser</h2>
         <p class="sub">
-          The Lazarus application is the reference implementation; the Flutter
-          port reuses the same documented behaviour and ships to mobile. Both
-          expose the same commands in headless mode.
+          The web server is the current version and does everything the earlier
+          apps did. Those are still available, and share the same commands.
         </p>
-        <div class="grid cols-2">
+        <div class="grid cols-3">
           <div class="card">
-            <span class="tag">Desktop</span>
+            <span class="tag warm">Current</span>
+            <h3>Web server</h3>
+            <p>
+              Your whole library on port 7777, with one folder per series:
+              covers, a reader, a page editor, and a list of what needs
+              attention.
+            </p>
+            <ul>
+              <li>Linux, Windows, macOS and Docker</li>
+              <li>Jobs go on in the background and survive a restart</li>
+              <li>Originals go to a trash, with 30 days to restore them</li>
+              <li>English and Italian, behind a password</li>
+            </ul>
+          </div>
+          <div class="card">
+            <span class="tag">Earlier: desktop</span>
             <h3>Lazarus (Qt6) application</h3>
             <p>
               The original comic manager: a two-pane browser with thumbnails,
@@ -106,7 +125,7 @@
             </ul>
           </div>
           <div class="card">
-            <span class="tag">Mobile &amp; desktop</span>
+            <span class="tag">Earlier: mobile</span>
             <h3>Flutter port</h3>
             <p>
               A mobile-first rewrite with the same engine semantics, plus SMB
@@ -125,9 +144,9 @@
       <section id="features">
         <h2>What it does</h2>
         <p class="sub">
-          Every operation is per-file safe: one broken archive never aborts a
-          batch, failures are reported per file, and originals are kept as
-          <code>*_OLD.cbz</code> unless deletion is requested.
+          One broken archive never stops the others, and failures are reported
+          per file. The server keeps the originals in a trash; the earlier apps
+          keep them as <code>*_OLD.cbz</code>.
         </p>
         <div class="grid cols-3">
           <div class="card feature">
@@ -175,8 +194,7 @@
             <div>
               <h3>CBR&nbsp;→&nbsp;CBZ</h3>
               <p>
-                RAR archives are read through libarchive and rewritten as CBZ
-                entirely in memory. Sources are kept unless you ask for them to
+                RAR archives are rewritten as CBZ entirely in memory. Sources are kept unless you ask for them to
                 be deleted; .cbr previews are read-only.
               </p>
             </div>
@@ -194,9 +212,9 @@
               <p>
                 <code>Series - 0001.cbz</code> becomes
                 <code>Series V001.cbz</code>, with chapters-per-volume derived
-                from the existing volumes or set by hand. Volumes build in
-                parallel; a failed run rolls its own output back and never
-                touches files that predate it.
+                from the existing volumes or set by hand. The server also
+                recognises volume covers and suggests where to divide. A merge
+                either completes or leaves the chapters where they were.
               </p>
             </div>
           </div>
@@ -230,9 +248,8 @@
             <div>
               <h3>Batch page edit</h3>
               <p>
-                Apply the same resize, colour pipeline and split to a whole
-                selection of archives, one worker per core, with a live preview
-                of the first page.
+                Apply the same resize, colours and split to a whole selection of
+                pages at once, with a live preview.
               </p>
             </div>
           </div>
@@ -293,39 +310,46 @@
       <section id="install">
         <h2>Install</h2>
         <p class="sub">
-          Prebuilt binaries come from the release workflow; the Arch package and
-          source builds cover the rest. Optional runtime dependencies
-          (libwebp, libarchive, OpenSSL) are loaded dynamically and only needed
-          by the features that use them.
+          Prebuilt binaries are on the releases page. The server needs nothing
+          else to run; with libwebp installed, WebP conversion is 3 to 5 times
+          faster.
         </p>
-        <div class="grid cols-3">
+        <div class="grid cols-2">
           <div class="card">
-            <span class="tag">Binaries</span>
-            <h3>From the releases page</h3>
-            <p>Lazarus build for Linux and the Flutter port for Linux, Windows and Android.</p>
-            <pre><span class="c"># Linux tarball</span>
-tar xf cbzmanager-*-linux-x86_64.tar.gz
-sudo cp -r usr /
-cbzmanager --version</pre>
+            <span class="tag warm">Executable</span>
+            <h3>Server, from the releases page</h3>
+            <p>Then open <code>http://localhost:7777</code>. The password is printed on the first start.</p>
+            <pre><span class="c"># Linux</span>
+tar xf cbzmanager-server-*-linux-x86_64.tar.gz
+cd cbzmanager-server-*/
+<span class="w">./cbzmanager -library ~/Comics</span></pre>
           </div>
           <div class="card">
-            <span class="tag warm">Arch Linux</span>
-            <h3>Build a package</h3>
-            <p>Uses the PKGBUILD in <code>pkg/</code>.</p>
-            <pre><span class="c"># from the repository root</span>
-<span class="w">make pkg</span>
+            <span class="tag warm">Docker</span>
+            <h3>Server, in a container</h3>
+            <p>Set the comics folder in <code>compose.yaml</code> first.</p>
+            <pre>git clone https://github.com/Nihmar/cbzmanager
+cd cbzmanager/server
+<span class="w">docker compose up -d --build</span>
+docker compose logs  <span class="c"># the password</span></pre>
+          </div>
+          <div class="card wide">
+            <span class="tag">Earlier apps</span>
+            <h3>Desktop and mobile</h3>
+            <p>
+              Lazarus for Linux; Flutter for Linux, Windows and Android, from
+              <a href="https://github.com/Nihmar/cbzmanager/releases/tag/v0.1.1">release 0.1.1</a>.
+            </p>
+            <pre><span class="c"># or an Arch package of the desktop app</span>
+make pkg
 sudo pacman -U cbzmanager-*.pkg.tar.zst</pre>
           </div>
-          <div class="card">
-            <span class="tag">Source</span>
-            <h3>Build it yourself</h3>
-            <p>Lazarus 2.2+/FPC 3.2+ for the desktop app, Flutter for the port.</p>
-            <pre><span class="w">make release</span>   <span class="c"># Lazarus, Linux</span>
-<span class="w">make test</span>      <span class="c"># FPCUnit suite</span>
-
-cd flutter/app &amp;&amp; flutter build apk</pre>
-          </div>
         </div>
+        <p class="sub after">
+          The server speaks plain HTTP behind one password: use it at home or
+          through a VPN such as Tailscale, and do not open its port to the
+          internet.
+        </p>
       </section>
 
       <section id="cli">
@@ -337,7 +361,7 @@ cd flutter/app &amp;&amp; flutter build apk</pre>
         <pre>$ cbzmanager validate "/library/Saga"
 Checking 12 CBZ file(s)...
   OK   Saga - 0001.cbz (24 image(s))
-  FAIL Saga - 0007.cbz: 23/24 images valid
+  FAIL Saga - 0007.cbz: 012.jpg: not an image
 Valid: 11  Invalid: 1  Total: 12
 
 $ cbzmanager convert-webp "/library/Saga" --delete
@@ -346,9 +370,6 @@ Found 12 CBZ file(s)
 Summary: Converted: 12  Skipped: 0
 
 $ cbzmanager merge "/library/Saga" --chapters-per-volume 7
-Writing volume 1/3
-Writing volume 2/3
-Writing volume 3/3
 Saga: 3 volume(s) created
 
 $ cbzmanager cbr-to-cbz /library/old --delete
@@ -356,10 +377,9 @@ Found 2 CBR file(s)
   old - 01.cbr: 20 page(s) -> .cbz
 Summary: Converted: 2  Skipped: 0</pre>
         <p class="sub after">
-          The Flutter port exposes the same four commands through
-          <code>dart run bin/cbzmanager.dart &lt;command&gt;</code> with the same
-          exit codes; run it with <code>--help</code> for the port's own
-          summary.
+          These are the server's commands. A running server does the work and
+          shows it in the browser. The earlier apps have the same four commands
+          and exit codes.
         </p>
       </section>
 
@@ -369,34 +389,30 @@ Summary: Converted: 2  Skipped: 0</pre>
           <div class="card">
             <h3>In RAM, always</h3>
             <p>
-              Archives are read, transformed and rewritten in memory; the only
-              disk writes are the final file and the optional
-              <code>*_OLD.cbz</code> backup. Failures restore the original
-              instead of leaving a half-written book.
+              Archives are built and checked in memory, never through temporary
+              files. The original is moved to safety before the new file is
+              written, and an interrupted write is undone at the next start.
             </p>
           </div>
           <div class="card">
             <h3>Deterministic parallelism</h3>
             <p>
-              Workers claim inputs and fill their own result slots, so the
-              output is byte-identical whether you run one thread or eight. The
-              test suites assert exactly that.
+              The output is the same whether you use one core or eight. The test
+              suites assert exactly that.
             </p>
           </div>
           <div class="card">
-            <h3>Documented parity</h3>
+            <h3>Compared with the original</h3>
             <p>
-              Behaviour follows a Python reference CLI and the Lazarus
-              application, including the intentional divergences — all recorded
-              in <a href="https://github.com/Nihmar/cbzmanager/blob/main/flutter/PARITY.md">PARITY.md</a>.
+              The server's commands are compared with the Lazarus application on
+              the same files: names, pages and exit codes match.
             </p>
           </div>
           <div class="card">
             <h3>Tested on every push</h3>
             <p>
-              FPCUnit for the Lazarus side and the Flutter suite (unit, service,
-              widget and CLI integration tests, with live-SMB tests behind a
-              flag) run in CI, together with formatting and static analysis.
+              The server's Go tests run with the race detector, next to the tests
+              of its interface and those of the earlier apps.
             </p>
           </div>
         </div>
@@ -406,8 +422,13 @@ Summary: Converted: 2  Skipped: 0</pre>
         <h2>Documentation</h2>
         <ul class="doclist">
           <li>
+            <a href="https://github.com/Nihmar/cbzmanager/blob/main/server/README.md"
+              >Server guide<span>Install, start with the computer, Docker, commands</span></a
+            >
+          </li>
+          <li>
             <a href="https://github.com/Nihmar/cbzmanager#readme"
-              >README<span>Features, dependencies and build instructions</span></a
+              >Desktop app<span>Features, dependencies and build instructions</span></a
             >
           </li>
           <li>
@@ -427,7 +448,7 @@ Summary: Converted: 2  Skipped: 0</pre>
           </li>
           <li>
             <a href="https://github.com/Nihmar/cbzmanager/blob/main/man/cbzmanager.1"
-              >Man page<span>Every command and option, with exit codes</span></a
+              >Man page<span>The commands of the desktop app, with exit codes</span></a
             >
           </li>
           <li>

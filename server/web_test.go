@@ -2,10 +2,13 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"image"
 	"image/color"
 	"image/png"
+	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -237,5 +240,58 @@ func TestFrontCover(t *testing.T) {
 		if got := frontCover(c.page); got != c.want {
 			t.Errorf("%v: got %v, want %v", c.page, got, c.want)
 		}
+	}
+}
+
+// A request under way when the server is asked to stop is finished first.
+func TestStopping(t *testing.T) {
+	a := testApp(t, t.TempDir())
+	c := newClient(t, a)
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	stopped := make(chan error, 1)
+	go func() { stopped <- a.serve(ctx, ln, c.h) }()
+
+	body, send := io.Pipe()
+	r, _ := http.NewRequest("POST", "http://"+ln.Addr().String()+"/api/upload?name=x.cbz", body)
+	r.ContentLength = 4
+	r.Header.Set("Cookie", c.cookie)
+	status := make(chan int, 1)
+	go func() {
+		w, err := http.DefaultClient.Do(r)
+		if err != nil {
+			status <- 0
+			return
+		}
+		w.Body.Close()
+		status <- w.StatusCode
+	}()
+	send.Write([]byte("ab"))
+	for { // until the server has begun
+		if _, err := os.Stat(a.uploads()); err == nil {
+			break
+		}
+		time.Sleep(time.Millisecond)
+	}
+	cancel()
+	select {
+	case err := <-stopped:
+		t.Fatalf("stopped in the middle of a request: %v", err)
+	case <-time.After(200 * time.Millisecond):
+	}
+	send.Write([]byte("cd"))
+	send.Close()
+	if s := <-status; s != 200 {
+		t.Errorf("upload: %d", s)
+	}
+	if err := <-stopped; err != nil {
+		t.Error(err)
+	}
+	if got := read(t, filepath.Join(a.uploads(), "x.cbz")); got != "abcd" {
+		t.Errorf("%q", got)
 	}
 }

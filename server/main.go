@@ -101,25 +101,32 @@ func run(libraries, allow []string, data, listen, password string) error {
 	}
 	log.Printf("listening on http://%s", ln.Addr())
 
-	srv := &http.Server{Handler: newHandler(a, auth), ReadHeaderTimeout: 10 * time.Second}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	context.AfterFunc(ctx, stop) // a second Ctrl+C does not wait
+	return a.serve(ctx, ln, newHandler(a, auth))
+}
+
+// serve answers requests and runs the jobs until ctx ends, and then finishes
+// the files being written.
+func (a *App) serve(ctx context.Context, ln net.Listener, h http.Handler) error {
+	srv := &http.Server{Handler: h, ReadHeaderTimeout: 10 * time.Second}
 	var busy sync.WaitGroup
 	busy.Go(func() { a.every(ctx) })
 	for lane := range a.wake {
 		busy.Go(func() { a.work(ctx, lane) })
 	}
 	srv.BaseContext = func(net.Listener) context.Context { return ctx } // ends the event streams
-	go func() {
+	busy.Go(func() {                                                    // Serve returns at once, Shutdown when the requests are over
 		<-ctx.Done()
-		c, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		c, cancel := context.WithTimeout(context.Background(), time.Minute)
 		defer cancel()
 		srv.Shutdown(c)
-	}()
+	})
 	if err := srv.Serve(ln); !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
-	busy.Wait() // a file being written is finished first
+	busy.Wait()
 	return nil
 }
 

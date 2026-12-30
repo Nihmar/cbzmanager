@@ -257,6 +257,7 @@ func (a *App) saveEdit(path, etag string, pages []Page, permanent bool) error {
 	var out []entry
 	size := s.size
 	used := map[int]bool{}
+	ordered := true
 	for _, p := range pages {
 		var e entry
 		if p.Picture != 0 {
@@ -274,12 +275,14 @@ func (a *App) saveEdit(path, etag string, pages []Page, permanent bool) error {
 			e = old[p.N]
 		}
 		if !isImage(p.Name) || strings.ContainsAny(p.Name, "\\\x00") || !fs.ValidPath(p.Name) {
-			return userError("badname")
+			if e.name != p.Name { // typed, not found in the archive
+				return userError("badname")
+			}
+			ordered = false
 		}
 		e.name = p.Name
 		out = append(out, e)
 	}
-	ordered := true
 	for i := 1; i < len(out); i++ {
 		ordered = ordered && out[i-1].name < out[i].name
 	}

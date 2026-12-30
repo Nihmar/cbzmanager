@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"image"
 	"image/color"
 	"image/png"
@@ -222,6 +223,30 @@ func TestSearch(t *testing.T) {
 	}
 	if got, err := n.search(context.Background(), "all", "q"); err != nil || len(got) != 6 {
 		t.Errorf("all: %d %v", len(got), err)
+	}
+}
+
+// Old programs wrote names that must not be written again.
+func TestSaveEditWithOddNames(t *testing.T) {
+	root := t.TempDir()
+	a := testApp(t, root)
+	for i, odd := range []string{`Vol1\001.png`, "/001.png", "./001.png", "a//1.png"} {
+		p := filepath.Join(root, "S", fmt.Sprintf("S - %04d.cbz", i))
+		writeCBZ(t, p, map[string]string{odd: photo(1), "x2.png": photo(2), "x3.png": photo(3)})
+		st, _ := os.Stat(p)
+		list := []Page{{N: 0, Name: odd}, {N: 2, Name: "x3.png"}}
+		if err := a.saveEdit(p, etagOf(st), []Page{{N: 1, Name: odd}}, false); err == nil {
+			t.Errorf("%s: such a name must not be given to another page", odd)
+		}
+		if err := a.saveEdit(p, etagOf(st), list, false); err != nil {
+			t.Errorf("%s: %v", odd, err)
+		}
+		if got := names(t, p); !slices.Equal(got, []string{"page_0001.png", "page_0002.png"}) {
+			t.Errorf("%s: %v", odd, got)
+		}
+		if b, _ := a.pageBytes(p, 0); string(b) != photo(1) {
+			t.Errorf("%s: the pages changed place", odd)
+		}
 	}
 }
 

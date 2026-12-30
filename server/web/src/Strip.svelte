@@ -66,7 +66,6 @@
   // Another width moves everything: stay on the same spot.
   $effect(() => { width; if (files.length) tick().then(restore) })
 
-  export function goTo(n) { place = { file: files.findIndex((f) => f.data.file.path === first.file.path), page: n, part: 0 }; restore() }
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->

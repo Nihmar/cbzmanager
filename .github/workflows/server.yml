@@ -58,4 +58,4 @@ jobs:
       - name: Start as another user
         run: |
           docker run -d --name other --user 1234:1234 -v other:/data -p 7777:7777 cbzmanager
-          curl --silent --retry 20 --retry-connrefused --retry-delay 1 -o /dev/null -w '%{http_code}\n' localhost:7777/api/status | grep 401
+          curl --silent --retry 20 --retry-all-errors --retry-delay 1 -o /dev/null -w '%{http_code}\n' localhost:7777/api/status | grep 401 || { docker logs other; exit 1; }

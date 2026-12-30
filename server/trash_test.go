@@ -1,0 +1,170 @@
+package main
+
+import (
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+	"testing"
+	"time"
+)
+
+// trashFixture moves some files of ten bytes to the trash, one batch each.
+func trashFixture(t *testing.T, names ...string) (a *App, dir string) {
+	t.Helper()
+	root := t.TempDir()
+	a, dir = testApp(t, root), filepath.Join(root, "S")
+	os.Mkdir(dir, 0o755)
+	for i, n := range names {
+		p := filepath.Join(dir, n)
+		os.WriteFile(p, []byte("0123456789"), 0o644)
+		if err := a.discard(int64(i+1), "removed", p, "", false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return a, dir
+}
+
+func trashNames(t *testing.T, a *App) (out []string) {
+	t.Helper()
+	rows, err := a.trashRows(`done = 1`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range rows {
+		if _, err := os.Stat(r.stored); err != nil {
+			t.Error(err)
+		}
+		out = append(out, filepath.Base(r.path))
+	}
+	slices.Sort(out)
+	return out
+}
+
+func TestTrashLimits(t *testing.T) {
+	a, _ := trashFixture(t, "a.cbz", "b.cbz", "c.cbz")
+	day := int64(24 * 60 * 60)
+	a.db.Exec(`UPDATE trash SET time = ? WHERE path LIKE '%a.cbz'`, time.Now().Unix()-31*day)
+	a.db.Exec(`UPDATE trash SET time = ? WHERE path LIKE '%b.cbz'`, time.Now().Unix()-29*day)
+	a.update(func(s *Settings) { s.TrashDays = 0 })
+	if err := a.tidyTrash(); err != nil || len(trashNames(t, a)) != 3 {
+		t.Errorf("without limits everything stays: %v %v", trashNames(t, a), err)
+	}
+	a.update(func(s *Settings) { s.TrashDays = 30 })
+	if err := a.tidyTrash(); err != nil || !slices.Equal(trashNames(t, a), []string{"b.cbz", "c.cbz"}) {
+		t.Errorf("after 30 days: %v %v", trashNames(t, a), err)
+	}
+	a.db.Exec(`UPDATE trash SET size = 600 * 1024 * 1024`) // as if they were large
+	a.update(func(s *Settings) { s.TrashGB = 1 })
+	if err := a.tidyTrash(); err != nil || !slices.Equal(trashNames(t, a), []string{"c.cbz"}) {
+		t.Errorf("only the newest fits: %v %v", trashNames(t, a), err)
+	}
+}
+
+func TestRestoreOverAnotherFile(t *testing.T) {
+	a, dir := trashFixture(t, "a.cbz", "b.cbz")
+	p := filepath.Join(dir, "a.cbz")
+	os.WriteFile(p, []byte("newer"), 0o644)
+	rows, _ := a.trashRows(`path LIKE '%b.cbz'`)
+	os.Remove(rows[0].stored)
+	n, err := a.restore(`1`)
+	if n != 1 || !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("one is gone, the other must come back all the same: %d %v", n, err)
+	}
+	if read(t, p) != "0123456789" {
+		t.Error("the original did not come back")
+	}
+	if rows, _ := a.trashRows(`reason = 'restored'`); len(rows) != 1 || read(t, rows[0].stored) != "newer" {
+		t.Errorf("what was there must be in the trash: %+v", rows)
+	}
+	// The folder may be gone too.
+	os.RemoveAll(dir)
+	if n, _ := a.restore(`reason = 'restored'`); n != 1 || read(t, p) != "newer" {
+		t.Errorf("restored %d", n)
+	}
+}
+
+func TestPurge(t *testing.T) {
+	a, _ := trashFixture(t, "a.cbz", "b.cbz")
+	rows, _ := a.trashRows(`path LIKE '%a.cbz'`)
+	os.Remove(rows[0].stored) // somebody emptied it by hand
+	if n, err := a.purge(`1`); n != 2 || err != nil {
+		t.Errorf("%d %v", n, err)
+	}
+	if g, err := a.trashGroups(); len(g) != 0 || err != nil {
+		t.Errorf("%+v %v", g, err)
+	}
+}
+
+func TestTrashFolders(t *testing.T) {
+	a, dir := trashFixture(t)
+	root := filepath.Dir(dir)
+	if got := a.trashDirs(filepath.Join(dir, "x.cbz")); !slices.Equal(got, []string{filepath.Join(root, trashName), filepath.Join(dir, trashName)}) {
+		t.Errorf("in a library: %v", got)
+	}
+	if got := a.trashDirs("/elsewhere/x.cbz"); !slices.Equal(got, []string{filepath.Join("/elsewhere", trashName)}) {
+		t.Errorf("elsewhere: %v", got)
+	}
+	// When the library cannot hold a trash, for instance on another disk, the
+	// folder of the file does.
+	os.WriteFile(filepath.Join(root, trashName), nil, 0o644)
+	p := filepath.Join(dir, "x.cbz")
+	os.WriteFile(p, []byte("x"), 0o644)
+	if err := a.discard(1, "removed", p, "", false); err != nil {
+		t.Fatal(err)
+	}
+	if rows, _ := a.trashRows(`1`); len(rows) != 1 || !inside(filepath.Join(dir, trashName), rows[0].stored) {
+		t.Errorf("%+v", rows)
+	}
+	if err := a.discard(1, "removed", dir, "", false); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("a folder must never be moved: %v", err)
+	}
+	if err := a.discard(1, "removed", p, "", false); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("a file that is not there: %v", err)
+	}
+}
+
+func TestTrashGroups(t *testing.T) {
+	root := t.TempDir()
+	a := testApp(t, root)
+	for _, n := range []string{"A/1.cbz", "A/2.cbz", "B/1.cbz"} {
+		p := filepath.Join(root, n)
+		writeCBZ(t, p, map[string]string{"1.gif": gifPage})
+		batch := int64(1)
+		if n == "A/2.cbz" {
+			batch = 2
+		}
+		if err := a.discard(batch, "delete", p, "", false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	g, err := a.trashGroups()
+	if err != nil || len(g) != 2 || g[0].Batch != 1 || g[0].Files != 2 || g[0].Path != root || g[1].Path != filepath.Join(root, "A", "2.cbz") {
+		t.Errorf("%+v %v", g, err)
+	}
+}
+
+func TestRecoverWithoutANewFile(t *testing.T) {
+	a, dir := trashFixture(t, "moved.cbz")
+	a.db.Exec(`UPDATE trash SET done = 0`)
+	still := filepath.Join(dir, "still.cbz") // the row was stored, the move never happened
+	os.WriteFile(still, []byte("x"), 0o644)
+	a.db.Exec(`INSERT INTO trash (batch, reason, path, stored, size, time, hash) VALUES (1, '', ?, ?, 1, 1, '')`, still, filepath.Join(dir, trashName, "x", "still.cbz"))
+	if err := a.recover(); err != nil {
+		t.Fatal(err)
+	}
+	if got := trashNames(t, a); !slices.Equal(got, []string{"moved.cbz"}) || read(t, still) != "x" {
+		t.Errorf("%v", got)
+	}
+}
+
+func TestPutBackNeverOverwrites(t *testing.T) {
+	a, dir := trashFixture(t, "a.cbz")
+	rows, _ := a.trashRows(`1`)
+	p := filepath.Join(dir, "a.cbz")
+	os.WriteFile(p, []byte("newer"), 0o644)
+	if err := putBack(rows[0].stored, p); !errors.Is(err, fs.ErrExist) || read(t, p) != "newer" {
+		t.Errorf("%v", err)
+	}
+}

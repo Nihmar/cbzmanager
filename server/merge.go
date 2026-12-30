@@ -441,7 +441,12 @@ func (a *App) mergePreview(r *http.Request) (any, error) {
 	if o.Per < 1 {
 		o.Per = a.usualSize(names, series)
 	}
+	busy, err := a.merging()
+	if err != nil {
+		return nil, err
+	}
 	return map[string]any{
+		"job": busy[filepath.Join(dir, series)], // merging it right now
 		"all": all, "series": series, "chapters": chapters, "volumes": count, "next": highest + 1,
 		"per": o.Per, "sizes": divide(len(inRange(chapters, o.From, o.To)), o.Per, o),
 	}, nil
@@ -493,8 +498,19 @@ func (a *App) startMerge(r *http.Request) (any, error) {
 	if in.Sources == "delete" || in.Sources == "keep" {
 		plan.Sources = in.Sources
 	}
-	id, err := a.enqueue("merge", "user", plan.Series, plan.targets(dir), Params{Cores: in.Cores, Merge: plan})
+	id, err := a.queueMerge(dir, plan, in.Cores)
 	return map[string]int64{"id": id}, err
+}
+
+func (a *App) queueMerge(dir string, plan *MergePlan, cores int) (int64, error) {
+	busy, err := a.merging()
+	if err != nil {
+		return 0, err
+	}
+	if busy[filepath.Join(dir, plan.Series)] != 0 {
+		return 0, errMerging
+	}
+	return a.enqueue("merge", "user", plan.Series, plan.targets(dir), Params{Cores: cores, Merge: plan})
 }
 
 // end runs what a kind of job does after its last file, or when it is given up.

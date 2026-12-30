@@ -33,13 +33,27 @@ func markOf(chapters []chapter) string {
 	return fmt.Sprintf("%x", h.Sum(nil)[:8])
 }
 
-// merging returns the folders a merge is waiting or running for.
-func (a *App) merging() (map[string]bool, error) {
-	busy := map[string]bool{}
-	return busy, a.each2(`SELECT i.path, '' FROM job_items i JOIN jobs j ON j.id = i.job
-		WHERE j.kind = 'merge' AND j.state IN ('queued', 'running', 'finishing', 'paused')`, func(p, _ string) {
-		busy[filepath.Dir(p)] = true
-	})
+// errMerging: a second merge would number its volumes as the first one does.
+var errMerging = userError("merging")
+
+// merging returns the merges waiting or running, by folder and series.
+func (a *App) merging() (map[string]int64, error) {
+	rows, err := a.db.Query(`SELECT DISTINCT j.id, j.label, i.path FROM job_items i JOIN jobs j ON j.id = i.job
+		WHERE j.kind = 'merge' AND j.state IN ('queued', 'running', 'finishing', 'paused')`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	busy := map[string]int64{}
+	for rows.Next() {
+		var id int64
+		var series, p string
+		if err := rows.Scan(&id, &series, &p); err != nil {
+			return nil, err
+		}
+		busy[filepath.Join(filepath.Dir(p), series)] = id
+	}
+	return busy, rows.Err()
 }
 
 // bulkRows proposes a merge for every series with enough chapters. It uses the
@@ -78,10 +92,13 @@ func (a *App) bulkRows() ([]BulkRow, error) {
 	out := []BulkRow{}
 	for dir, list := range names {
 		// Subfolders are merged on their own page.
-		if busy[dir] || a.seriesDir(filepath.Join(dir, "x")) != dir {
+		if a.seriesDir(filepath.Join(dir, "x")) != dir {
 			continue
 		}
 		series := mainSeries(list, dir)
+		if busy[filepath.Join(dir, series)] != 0 {
+			continue
+		}
 		chapters := collectChapters(list, series)
 		if len(chapters) < least {
 			continue
@@ -151,24 +168,16 @@ func (a *App) startBulk(r *http.Request) (any, error) {
 		Name  string `json:"name"`
 		Error string `json:"error"`
 	}
-	busy, err := a.merging()
-	if err != nil {
-		return nil, err
-	}
 	failed, queued := []failure{}, 0
 	for _, row := range in.Rows {
 		dir, err := a.resolve(row.Path)
 		if err != nil {
 			return nil, err
 		}
-		if err = errChanged; !busy[dir] {
-			err = a.startOne(dir, row.Mark, row.Sizes, in.Info, in.Sources == "keep")
-		}
-		if err != nil {
+		if err := a.startOne(dir, row.Mark, row.Sizes, in.Info, in.Sources == "keep"); err != nil {
 			failed = append(failed, failure{filepath.Base(dir), codeOf(err)})
 			continue
 		}
-		busy[dir] = true
 		queued++
 	}
 	return map[string]any{"queued": queued, "failed": failed}, nil
@@ -192,7 +201,7 @@ func (a *App) startOne(dir, mark string, sizes []int, info, keep bool) error {
 	if keep {
 		plan.Sources = "keep"
 	}
-	_, err = a.enqueue("merge", "user", plan.Series, plan.targets(dir), Params{Merge: plan})
+	_, err = a.queueMerge(dir, plan, 0)
 	return err
 }
 

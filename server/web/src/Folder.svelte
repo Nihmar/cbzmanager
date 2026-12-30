@@ -42,7 +42,7 @@
     load(path)
   })
 
-  const kinds = { volumeGroup: ['volume'], chapterGroup: ['chapter', 'special'], otherGroup: ['other', 'backup'] }
+  const kinds = { volumeGroup: ['volume'], chapterGroup: ['chapter', 'titled', 'special'], otherGroup: ['other', 'backup'] }
   let groups = $derived(
     Object.entries(kinds)
       .map(([key, k]) => [key, (folder?.files ?? []).filter((f) => k.includes(f.kind))])

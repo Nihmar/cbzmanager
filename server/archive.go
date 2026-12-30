@@ -15,6 +15,7 @@ import (
 	"path"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -401,6 +402,13 @@ func (a *App) readFolder(dir string, quick bool) (files []FileInfo, dirs []Folde
 		})
 	}
 	wg.Wait()
+	var names []string
+	for _, e := range list {
+		if isArchive(e.Name()) {
+			names = append(names, e.Name())
+		}
+	}
+	numbered := titledFiles(names)
 	for n, st := range stats {
 		if st == nil {
 			continue
@@ -416,6 +424,10 @@ func (a *App) readFolder(dir string, quick bool) (files []FileInfo, dirs []Folde
 			}
 		}
 		kind, number := classify(list[n].Name())
+		if t, ok := numbered[list[n].Name()]; ok && (kind == Special || kind == Other) {
+			kind = Titled
+			number, _ = strconv.Atoi(t.number)
+		}
 		files = append(files, FileInfo{list[n].Name(), p, kind, number, st.Size(), etagOf(st), pending, i})
 	}
 	return files, dirs, nil

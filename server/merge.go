@@ -299,18 +299,26 @@ func afterMerge(a *App, j *Job, complete bool) error {
 }
 
 // undoMerge brings the chapters of a finished merge back and moves the volumes
-// it made to the trash.
+// it made to the trash, except those with chapters that are gone for good.
 func (a *App) undoMerge(id string) (int, error) {
-	n, err := a.restore(`batch = ?`, id)
-	if err != nil {
-		return n, err
+	jobs, err := a.jobs(`id = ? AND kind = 'merge'`, id)
+	if err != nil || len(jobs) == 0 {
+		return 0, errors.Join(err, fs.ErrNotExist)
 	}
-	items, err := a.items(`job = ? AND state = 'ok'`, id)
+	n, err := a.restore(`batch = ?`, id)
+	items, e := a.items(`job = ? AND state = 'ok'`, id)
+	err = errors.Join(err, e)
 	batch := newBatch()
 	for _, i := range items {
-		if st, e := os.Stat(i.path); e == nil && st.Size() == i.After {
-			err = errors.Join(err, a.discard(batch, "undone", i.path, "", false))
+		st, e := os.Stat(i.path)
+		if e != nil || st.Size() != i.After {
+			continue
 		}
+		if slices.ContainsFunc(jobs[0].Params.Merge.Volumes[i.n].Chapters, func(p string) bool { _, e := os.Stat(p); return e != nil }) {
+			err = errors.Join(err, userError("volumekept"))
+			continue
+		}
+		err = errors.Join(err, a.discard(batch, "undone", i.path, "", false))
 	}
 	return n, err
 }

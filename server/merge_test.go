@@ -159,6 +159,22 @@ func finishedMerge(t *testing.T) (a *App, dir string, id int64) {
 	return a, dir, id
 }
 
+// A volume is the only copy of a chapter that already left the trash.
+func TestUndoKeepsVolumesWithMissingChapters(t *testing.T) {
+	a, dir, id := finishedMerge(t)
+	if n, err := a.purge(`path = ?`, filepath.Join(dir, "S - 0003.cbz")); n != 1 || err != nil {
+		t.Fatal(n, err)
+	}
+	n, err := a.undoMerge(fmt.Sprint(id))
+	if n != 5 || !errors.Is(err, userError("volumekept")) {
+		t.Errorf("undo: %d %v", n, err)
+	}
+	want := []string{"S - 0001.cbz", "S - 0002.cbz", "S - 0004.cbz", "S - 0005.cbz", "S - 0006.cbz", "S V002.cbz"}
+	if names, _ := archiveNames(dir); !slices.Equal(names, want) {
+		t.Errorf("%v", names)
+	}
+}
+
 func TestForgottenMergeCanBeUndone(t *testing.T) {
 	a, dir, id := finishedMerge(t)
 	if err := a.control(id, "forget"); err != nil {

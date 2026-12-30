@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -166,5 +167,23 @@ func TestPutBackNeverOverwrites(t *testing.T) {
 	os.WriteFile(p, []byte("newer"), 0o644)
 	if err := putBack(rows[0].stored, p); !errors.Is(err, fs.ErrExist) || read(t, p) != "newer" {
 		t.Errorf("%v", err)
+	}
+}
+
+// The interface sends back the number of a group as it got it.
+func TestRestoreGroupFromThePage(t *testing.T) {
+	a, dir := trashFixture(t)
+	p := filepath.Join(dir, "a.cbz")
+	os.WriteFile(p, []byte("x"), 0o644)
+	c := newClient(t, a)
+	c.do("POST", "trash", nil, fmt.Sprintf(`{"paths":[%q]}`, p), 200)
+	g := c.do("GET", "trash", nil, "", 200)["groups"].([]any)[0].(map[string]any)
+	batch, ok := g["batch"].(string)
+	if !ok {
+		t.Fatalf("%v loses its last digits in a browser", g["batch"])
+	}
+	c.do("POST", "trash/restore", with("batch", batch), "", 200)
+	if _, err := os.Stat(p); err != nil {
+		t.Error(err)
 	}
 }

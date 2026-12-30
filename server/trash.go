@@ -379,7 +379,7 @@ func (a *App) tidyTrash() error {
 
 // TrashGroup is what one job or action moved to the trash.
 type TrashGroup struct {
-	Batch  int64  `json:"batch"`
+	Batch  int64  `json:"batch,string"` // too long for a number of JavaScript
 	Reason string `json:"reason"`
 	Files  int    `json:"files"`
 	Size   int64  `json:"size"`

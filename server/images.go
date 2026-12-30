@@ -37,7 +37,32 @@ func decode(page []byte) (image.Image, string, error) {
 		return nil, "", fmt.Errorf("impossible size: %dx%d", cfg.Width, cfg.Height)
 	}
 	m, _, err := image.Decode(bytes.NewReader(page))
+	if y, ok := m.(*image.NYCbCrA); ok && format == "webp" {
+		m = studioRange(y)
+	}
 	return m, format, err
+}
+
+// studioRange converts the colours of a WebP page. The decoder returns them in
+// Go's type for JPEG, which counts from 0 to 255, while WebP stores luma from
+// 16 to 235: read as they are, whites turn grey.
+func studioRange(src *image.NYCbCrA) *image.NRGBA {
+	b := src.Rect
+	dst := image.NewNRGBA(image.Rect(0, 0, b.Dx(), b.Dy()))
+	clip := func(v int) uint8 { return uint8(max(0, min(v>>16, 255))) }
+	for y := range b.Dy() {
+		out := dst.Pix[y*dst.Stride:]
+		for x := range b.Dx() {
+			c := src.COffset(b.Min.X+x, b.Min.Y+y)
+			l := (int(src.Y[src.YOffset(b.Min.X+x, b.Min.Y+y)])-16)*76309 + 1<<15
+			u, v := int(src.Cb[c])-128, int(src.Cr[c])-128
+			out[x*4] = clip(l + 104597*v)
+			out[x*4+1] = clip(l - 53279*v - 25675*u)
+			out[x*4+2] = clip(l + 132201*u)
+			out[x*4+3] = src.A[src.AOffset(b.Min.X+x, b.Min.Y+y)]
+		}
+	}
+	return dst
 }
 
 // frontCover narrows a landscape first page, normally a jacket scanned flat, to
@@ -90,7 +115,7 @@ func looksLikeCover(thumb *image.RGBA) bool {
 			white++
 		}
 	}
-	return n > 0 && colour*10 > n*3 && white*10 < n
+	return n > 0 && colour*10 > n*3 && white*20 < n*3
 }
 
 const coverPage = -1

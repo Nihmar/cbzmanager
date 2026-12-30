@@ -20,7 +20,7 @@ import (
 
 // The index tables can always be rebuilt from the disk, so a change to their
 // shape drops them. Everything else in the database must be migrated.
-const indexVersion = 2
+const indexVersion = 3
 
 const dropIndex = `DROP TABLE IF EXISTS files; DROP TABLE IF EXISTS covers;
 DROP TABLE IF EXISTS info; DROP TABLE IF EXISTS thumbs;`

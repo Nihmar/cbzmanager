@@ -1,5 +1,6 @@
 <script>
-  import { api, app, ask, attempt, base, link, phone, shortName, startJob, url } from './app.svelte.js'
+  import { untrack } from 'svelte'
+  import { api, app, ask, attempt, base, link, live, phone, shortName, startJob, url } from './app.svelte.js'
   import Header from './Header.svelte'
   import Icon from './Icon.svelte'
   import { count, t } from './i18n.svelte.js'
@@ -17,15 +18,30 @@
   let big = $state.raw(null)
   let any = $derived(Object.keys(r).length > 0)
 
+  // A second one would drop and cut again what the first already did.
+  let sent = $state(false)
+  let running = $derived(live.active.some((j) => j.kind === 'recipe' && [name, files?.length === 1 && files[0].name].includes(j.label)))
+  async function apply() {
+    if (sent || running) return
+    sent = true
+    await startJob('recipe', files.map((f) => f.path), { recipe: r })
+    setTimeout(() => (sent = false), 2000) // by then running knows
+  }
+  const marks = (l) => l?.map((f) => f.path + f.etag).join()
+  let opened = ''
+  // Again when files changed, but not at every file of the job.
   $effect(() => {
+    live.changes
     const p = path
+    const now = p + app.route.files
     const only = app.route.files ? new Set(JSON.parse(app.route.files)) : null
-    files = null
+    if (opened !== now) { opened = now; files = null; current = 0 }
+    else if (running) return
     api('GET', 'folder', { path: p }).then((f) => {
-      if (p !== path) return
-      files = f.files.filter((x) => /\.cbz$/i.test(x.name) && x.kind !== 'backup' && x.pages && (!only || only.has(x.name)))
+      if (opened !== now) return
+      const l = f.files.filter((x) => /\.cbz$/i.test(x.name) && x.kind !== 'backup' && x.pages && (!only || only.has(x.name)))
+      if (marks(l) !== marks(untrack(() => files))) files = l
       error = ''
-      current = 0
     }, (e) => (error = e.message))
   })
   attempt(() => api('GET', 'recipes')).then((l) => { if (l) saved = l })
@@ -115,7 +131,7 @@
       </div>
       <div class="col end">
         <p class="muted small">{t('recipeHint')} {t('originalsToTrash')}</p>
-        <button class="primary" disabled={!any} onclick={() => startJob('recipe', files.map((f) => f.path), { recipe: r })}><Icon name="zap" /> {t('applyTo')} {count(files.length, 'archive', 'archives')}</button>
+        <button class="primary" disabled={!any || sent || running} onclick={apply}><Icon name="zap" /> {t('applyTo')} {count(files.length, 'archive', 'archives')}</button>
       </div>
     </aside>
   </div>

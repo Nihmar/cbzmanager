@@ -68,7 +68,7 @@ first start and printed once. For UI work run `npm run dev` next to the server.
 | `web.go` | HTTP API and the embedded UI |
 | `web/src/` | Svelte UI; every string goes through `i18n.svelte.js` (English and Italian) |
 | `web/src/pages.js`, `metadata.js`, `colours.js`, `spread.js`, `bulk.js`, `copies.js`, `selection.svelte.js` | Logic without a browser, tested by `web/test/` |
-| `web/src/table.js`, `recipe.js`, `shelf.js` | The same, one for each page of the tools |
+| `web/src/table.js`, `recipe.js`, `shelf.js`, `map.js` | The same, one for each page of the tools |
 | `web/src/Sheet.svelte`, `More.svelte`, `back.js` | Only on a phone: panels from the bottom, what is not in its menu, the back gesture |
 | `web/src/near.js`, `Row.svelte` | Rows of a long list, filled when they come near the screen |
 | `testdata/pages.json` | Page lists such as "1, 7-10, last 2": one table for the server's and the interface's tests |

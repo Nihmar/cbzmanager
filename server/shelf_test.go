@@ -31,4 +31,13 @@ func TestShelves(t *testing.T) {
 	if one, _ := a.shelves(filepath.Join(root, "Pluto")); len(one) != 0 {
 		t.Errorf("%+v", one)
 	}
+	list, _ := a.Series()
+	var size int64
+	a.db.QueryRow(`SELECT SUM(size) FROM files WHERE path IN (SELECT path FROM info)`).Scan(&size)
+	if list[0].PerPage != size/6 || list[1].PerPage != 0 || size == list[0].Size {
+		t.Errorf("a page: %+v", list)
+	}
+	if list[0].Pages != 6 || list[1].Pages != 0 { // nobody looked into the special nor into Pluto
+		t.Errorf("pages: %+v", list)
+	}
 }

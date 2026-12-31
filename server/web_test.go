@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"compress/gzip"
 	"context"
 	"encoding/json"
 	"image"
@@ -309,6 +310,40 @@ func TestHeaders(t *testing.T) {
 		t.Errorf("policy: %s", p)
 	}
 	if h.Get("X-Content-Type-Options") != "nosniff" || h.Get("Referrer-Policy") != "no-referrer" || h.Get("Cache-Control") != "no-store" {
+		t.Errorf("%v", h)
+	}
+}
+
+// Texts travel compressed for who can read them, and the browser keeps the files
+// of the interface whose names change with what they hold.
+func TestCompressedAndKept(t *testing.T) {
+	c := newClient(t, testApp(t, t.TempDir()))
+	get := func(path, accept string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest("GET", path, nil)
+		r.Header.Set("Cookie", c.cookie)
+		r.Header.Set("Accept-Encoding", accept)
+		w := httptest.NewRecorder()
+		c.h.ServeHTTP(w, r)
+		return w
+	}
+	plain, small := get("/api/settings", ""), get("/api/settings", "gzip, br")
+	if plain.Code != 200 || plain.Header().Get("Content-Encoding") != "" || small.Header().Get("Content-Encoding") != "gzip" {
+		t.Fatalf("%d %v %v", plain.Code, plain.Header(), small.Header())
+	}
+	z, err := gzip.NewReader(small.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := io.ReadAll(z); err != nil || string(got) != plain.Body.String() {
+		t.Errorf("%v: %q", err, got)
+	}
+	if w := get("/api/folder?path=/nowhere", "gzip"); w.Code < 400 || w.Header().Get("Content-Encoding") != "" || !strings.Contains(w.Body.String(), "error") {
+		t.Errorf("%d %v %q", w.Code, w.Header(), w.Body)
+	}
+	if h := get("/assets/x.js", "").Header(); strings.Contains(h.Get("Cache-Control"), "immutable") {
+		t.Errorf("a missing file is kept: %v", h)
+	}
+	if h := get("/", "gzip").Header(); h.Get("Cache-Control") != "no-cache" {
 		t.Errorf("%v", h)
 	}
 }

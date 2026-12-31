@@ -1,6 +1,7 @@
 package main
 
 import (
+	"compress/gzip"
 	"database/sql"
 	"embed"
 	"encoding/json"
@@ -53,9 +54,49 @@ func fail(w http.ResponseWriter, r *http.Request, err error) {
 	writeJSON(w, status, map[string]string{"error": code})
 }
 
+// compressed shrinks a text on its way: a list of a thousand series becomes ten
+// times smaller. Not for files, pictures and live events.
+func compressed(h http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if !strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") {
+			h(w, r)
+			return
+		}
+		z := &gzipWriter{ResponseWriter: w}
+		h(z, r)
+		if z.gz != nil {
+			z.gz.Close()
+		}
+	}
+}
+
+type gzipWriter struct {
+	http.ResponseWriter
+	gz *gzip.Writer
+}
+
+func (z *gzipWriter) WriteHeader(status int) {
+	h := z.Header()
+	kind, _, _ := strings.Cut(h.Get("Content-Type"), ";")
+	if status == http.StatusOK && slices.Contains([]string{"application/json", "text/javascript", "text/css", "text/html"}, kind) {
+		h.Del("Content-Length")
+		h.Set("Content-Encoding", "gzip")
+		h.Set("Vary", "Accept-Encoding")
+		z.gz, _ = gzip.NewWriterLevel(z.ResponseWriter, gzip.BestSpeed)
+	}
+	z.ResponseWriter.WriteHeader(status)
+}
+
+func (z *gzipWriter) Write(p []byte) (int, error) {
+	if z.gz != nil {
+		return z.gz.Write(p)
+	}
+	return z.ResponseWriter.Write(p)
+}
+
 // reply turns a function into a JSON endpoint.
 func reply(f func(*http.Request) (any, error)) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
+	return compressed(func(w http.ResponseWriter, r *http.Request) {
 		v, err := f(r)
 		if err != nil {
 			fail(w, r, err)
@@ -66,7 +107,7 @@ func reply(f func(*http.Request) (any, error)) http.HandlerFunc {
 			return
 		}
 		writeJSON(w, http.StatusOK, v)
-	}
+	})
 }
 
 func readJSON[T any](r *http.Request) (v T, err error) {
@@ -667,7 +708,15 @@ func newHandler(app *App, a *Auth) http.Handler {
 	if err != nil {
 		panic(err) // the path is fixed at compile time
 	}
-	mux.Handle("/", http.FileServerFS(ui))
+	files := http.FileServerFS(ui)
+	mux.HandleFunc("/", compressed(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/assets/") { // their names change with what they hold
+			w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
+		} else {
+			w.Header().Set("Cache-Control", "no-cache")
+		}
+		files.ServeHTTP(w, r)
+	}))
 
 	guarded := http.NewCrossOriginProtection().Handler(mux)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

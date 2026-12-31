@@ -136,12 +136,16 @@ func (a *App) every(ctx context.Context) {
 	defer tick.Stop()
 	var scanned, tidied time.Time
 	for {
+		// A share that went away in the middle of a change is often back at once.
+		if err := a.recover(); err != nil {
+			log.Print(err)
+		}
 		if m := a.Settings().Rescan; scanned.IsZero() || m > 0 && time.Since(scanned) >= time.Duration(m)*time.Minute {
 			a.scanAndLog()
 			scanned = time.Now()
 		}
 		if time.Since(tidied) >= time.Hour {
-			if err := errors.Join(a.pruneThumbs(), a.recover(), a.tidyTrash(), a.tidyJobs(), a.tidyEdits()); err != nil {
+			if err := errors.Join(a.pruneThumbs(), a.tidyTrash(), a.tidyJobs(), a.tidyEdits()); err != nil {
 				log.Print(err)
 			}
 			tidied = time.Now()

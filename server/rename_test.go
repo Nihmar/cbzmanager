@@ -34,6 +34,8 @@ func TestPlanNames(t *testing.T) {
 			"Akira - 0001.cbz": "Akira V001.cbz", "Akira - Ch. 2.cbr": "Akira V002.cbr", "Akira - 1003.cbz": "Akira V1003.cbz", "Akira - 0.cbz": "Akira V000.cbz",
 			"Tex 004 - Fuorilegge.cbz": "Akira V004.cbz", "Tex 005 - 1880.cbz": "Akira V005.cbz", "Me - 0006 Vite in gioco.cbz": "Akira V006.cbz",
 			"Akira V007.cbz": "same", "Akira - 7.cbz": "conflict", "Akira - 0008.cbz": "conflict", "Akira - 08.cbz": "conflict",
+			"Akira - 0039_2022.cbz": "Akira V039.cbz", "Akira - 0040_1999.cbz": "Akira V040.cbz", "Akira - 0041_2020.cbz": "conflict", "Akira - 0041_2021.cbz": "conflict",
+			"Akira - 0042_2150.cbz": "unknown", "Akira - 0043_2022_1.cbz": "unknown",
 			"Akira - 0010_5.cbz": "unknown", "Akira - 0092_0001.cbz": "unknown", "Akira - SP01.cbz": "unknown", "Akira - Prologue.cbz": "unknown", "Akira - 0009_OLD.cbz": "unknown",
 		}},
 		"names taken": {"", false, false, names{

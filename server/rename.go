@@ -16,8 +16,8 @@ var (
 	anyVolumeRE  = regexp.MustCompile(`(?i)^.+?[ _-]+v(?:ol(?:ume)?)?[. ]*(\d+)$`)
 	anyChapterRE = regexp.MustCompile(`(?i)^(?:(?:chapter|chap|ch|capitolo|cap|episode|episodio|ep)[. ]*|#)?(\d+(?:[._]\d+)*)_?$`)
 	anySpecialRE = regexp.MustCompile(`(?i)^sp(?:ecial[ei]?)?[. ]*(\d+)$`)
-	wholeRE      = regexp.MustCompile(`^\d+$`)
-	anyTitleRE   = regexp.MustCompile(`^(\d+)(?:_? +|-)(\S.*)$`) // "0254 Vite in gioco", "0001-EPISODE0001"
+	wholeRE      = regexp.MustCompile(`^(\d+)(?:_(?:19|20)\d\d)?$`) // "0039_2022" is number 39 of 2022
+	anyTitleRE   = regexp.MustCompile(`^(\d+)(?:_? +|-)(\S.*)$`)    // "0254 Vite in gioco", "0001-EPISODE0001"
 )
 
 // Naming is what a file would be called. Note is a code: why it keeps its name.
@@ -71,8 +71,8 @@ func planNames(files []string, p Params) ([]Naming, error) {
 		}
 		if number, ok := strings.CutPrefix(part, " - "); ok && p.Volumes {
 			part = "" // "0010_5" and "SP01" are no volumes
-			if wholeRE.MatchString(number) {
-				part = " V" + pad(number, 3)
+			if m := wholeRE.FindStringSubmatch(number); m != nil {
+				part = " V" + pad(m[1], 3)
 			}
 		}
 		if part == "" {

@@ -29,6 +29,8 @@ this repository.
   computer, covers from the internet (AVIF becomes WebP).
 - **Assembly table**: several archives of a series side by side; drag pages from
   one to another, divide one in two, and save everything together.
+- **Recipes**: borders cut, deeper blacks, yellowing removed, double pages
+  divided, large pages reduced; set on one page, checked on a few, applied to all.
 - **Background work**: a queue that survives restarts, and night analysis that
   only reads and suggests.
 - **Folders**: rename a whole series or move it to the trash, from the library or

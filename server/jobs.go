@@ -59,6 +59,8 @@ type Params struct {
 	Names   []string `json:"names,omitempty"`   // one for each file
 
 	Merge *MergePlan `json:"merge,omitempty"`
+
+	Recipe *Recipe `json:"recipe,omitempty"`
 }
 
 // Result is what an operation did to one file. Note is a code.
@@ -156,6 +158,7 @@ func init() { // the functions refer back to the map
 		"comicinfo": {run: stripInfo, accepts: isCBZ, files: 6},
 		"delete":    {run: deletePages, accepts: isCBZ, files: 4, after: afterDelete},
 		"metadata":  {run: writeInfo, accepts: isCBZ, files: 6},
+		"recipe":    {run: applyRecipe, accepts: isCBZ, files: 2},
 		"rename":    {run: renameFile, accepts: isArchive, files: 4},
 		"merge":     {run: mergeVolume, files: 4, after: afterMerge},
 		"covers":    {run: findCovers, files: 2},
@@ -341,6 +344,14 @@ func (a *App) addJob(kind, lane string, paths []string, p Params) (int64, error)
 	}
 	if kind == "delete" {
 		if _, err := parsePages(p.Pages, 1); err != nil {
+			return 0, err
+		}
+	}
+	if kind == "recipe" {
+		if p.Recipe == nil {
+			return 0, userError("badrequest")
+		}
+		if err := p.Recipe.check(); err != nil {
 			return 0, err
 		}
 	}

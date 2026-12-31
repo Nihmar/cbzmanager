@@ -107,6 +107,7 @@
     const some = chosen.length ? { files: JSON.stringify(cbz.map((f) => f.name)) } : {}
     return [
       ['table', 'cut', 'tableSub', chosen.length ? some : {}, cbz.length],
+      ['recipe', 'zap', 'recipeSub', some, cbz.length],
       ['copies', 'file', 'copiesSub', {}, folder?.inLibrary && cbz.length],
     ].filter(([, , , , fits]) => fits).map(([name, icon, hint, params]) => ({ label: name, icon, hint: t(hint), run: () => go(name, { path, ...params }) }))
   })

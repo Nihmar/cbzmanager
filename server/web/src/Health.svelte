@@ -1,5 +1,5 @@
 <script>
-  import { api, ask, attempt, base, link, live, phone, startJob } from './app.svelte.js'
+  import { api, ask, attempt, base, link, live, parent, phone, startJob } from './app.svelte.js'
   import Header from './Header.svelte'
   import Icon from './Icon.svelte'
   import { count, i18n, num, problemHelp, problemsText, size, t } from './i18n.svelte.js'
@@ -36,7 +36,6 @@
   async function ignore(r, on) {
     if (await attempt(() => api('POST', 'health/ignore', {}, { issue: tab, path: r.path, on }))) load()
   }
-  const firstBad = (r) => Math.max(0, (r.problems?.[0]?.page ?? 1) - 1)
 </script>
 
 <Header title={t('health')} sub={!phone.current && data && `${num(data.deep)} ${t('of')} ${num(data.total)} ${t('checkedDeep')} · ${num(data.quick)} ${t('checkedQuick')}`}>
@@ -95,7 +94,10 @@
               </td>
               <td><div class="row">
                 {#if tab === 'wide'}<a class="button" href={link('archive', { path: r.path, edit: 0 })}>{t('cut')}</a>
-                {:else if tab === 'damaged'}<a class="button" href={link('read', { path: r.path, n: firstBad(r) })}>{t('seePages')}</a>{#if phone.current}<button onclick={() => trash([r.path])}><Icon name="trash" /> {t('trash')}</button>{/if}
+                {:else if tab === 'damaged'}
+                  {#if r.problems[0].page}<a class="button" href={link('archive', { path: r.path, show: r.problems[0].page - 1 })}>{t('seePages')}</a>
+                  {:else}<a class="button" href={link('folder', { path: parent(r.path) })}>{t('openSeries')}</a>{/if}
+                  {#if phone.current}<button onclick={() => trash([r.path])}><Icon name="trash" /> {t('trash')}</button>{/if}
                 {:else if tab === 'backup'}<button onclick={() => trash([r.path])}>{t('moveToTrash')}</button>
                 {:else if tab === 'names'}<button onclick={() => rename(r)}>{t('rename')}</button>
                 {:else if tab === 'cbr'}<button onclick={() => startJob('cbr', [r.path], { keepInfo: true })}>{t('convert')}</button>

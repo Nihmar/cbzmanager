@@ -10,6 +10,7 @@
   import { count, num, size, t } from './i18n.svelte.js'
   import Menu from './Menu.svelte'
   import Picture from './Picture.svelte'
+  import Row from './Row.svelte'
 
   let data = $state.raw(kept?.data ?? null)
   let going = $state.raw(kept?.going ?? []) // series to go on reading
@@ -85,18 +86,19 @@
     cbr: (s) => s.cbr > 0,
     volumesOnly: (s) => s.volumes > 0 && !s.chapters && !s.others,
   }
+  const names = new Intl.Collator(undefined, { numeric: true })
   const sorts = {
-    byName: (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }),
+    byName: (a, b) => names.compare(a.name, b.name),
     byDate: (a, b) => b.modified - a.modified,
     bySize: (a, b) => b.size - a.size,
     byChapters: (a, b) => b.chapters - a.chapters,
   }
   const fold = (s) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
 
+  let sorted = $derived((data?.series ?? []).toSorted(sorts[sort]))
   let shown = $derived.by(() => {
-    if (!data) return []
     const q = fold(query.trim())
-    return data.series.filter((s) => filters[filter](s) && fold(s.name).includes(q)).sort(sorts[sort])
+    return sorted.filter((s) => filters[filter](s) && fold(s.name).includes(q))
   })
   let totals = $derived(
     (data?.series ?? []).reduce((a, s) => ({ files: a.files + s.volumes + s.chapters + s.others, size: a.size + s.size }), { files: 0, size: 0 }),
@@ -172,7 +174,7 @@
 
   <ul style:--cover="{width}px">
     {#each shown as s (s.path)}
-      <li class="series" data-path={s.path}>
+      <Row data-path={s.path}>
         <a href={link('folder', { path: s.path })} title={s.name} onclick={() => (left = s.path)} oncontextmenu={(e) => openMenu(e, s)}>
           <Picture src={coverOf(s)}>
             <span class="badges">
@@ -184,7 +186,7 @@
           <div class="muted small">{contents(s)}{#if !phone.current}<br />{size(s.size)}{/if}</div>
         </a>
         <button class="icon hide" onclick={(e) => openMenu(e, s)} title={t('folderActions')} aria-label="{t('folderActions')}: {s.name}"><Icon name="more" width={3} /></button>
-      </li>
+      </Row>
     {/each}
   </ul>
   {#if !shown.length}<p class="notice muted">{t(data.scanning ? 'scanning' : 'nothing')}</p>{/if}
@@ -203,25 +205,24 @@
     list-style: none; margin: 0; padding: 4px 24px 32px;
     display: grid; grid-template-columns: repeat(auto-fill, minmax(min(var(--cover), 100%), 1fr)); gap: 22px 18px;
   }
-  li { min-width: 0; content-visibility: auto; contain-intrinsic-size: auto 300px; }
-  .series { position: relative; }
-  li a { display: block; color: var(--text); text-decoration: none; }
+  ul { --tall: calc(var(--cover) * 1.47 + 70px); }
+  li a, ul a { display: block; color: var(--text); text-decoration: none; }
   .badges { position: absolute; left: 6px; bottom: 6px; }
   .going { padding: 16px 24px 4px; }
   ol { list-style: none; margin: 10px 0 0; padding: 0 0 8px; display: flex; gap: 14px; overflow-x: auto; }
-  ol li { position: relative; flex: 0 0 112px; content-visibility: visible; }
+  ol li { position: relative; flex: 0 0 112px; min-width: 0; }
   ol progress { position: absolute; left: 0; bottom: 0; width: 100%; height: 5px; }
   .hide { position: absolute; top: 4px; right: 4px; width: 26px; min-height: 26px; opacity: 0; }
-  li:hover .hide, .hide:focus-visible { opacity: 1; }
+  :global(li:hover) .hide, .hide:focus-visible { opacity: 1; }
   @media (hover: none) { .hide { opacity: 0.85; } }
   .name { margin-top: 8px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   :global(.phone) .search { flex: 1; margin-left: 8px; }
   :global(.phone) .search :global(svg) { top: 15px; }
   :global(.phone) .search input::-webkit-search-cancel-button { display: none; } /* the button at its side does it */
   :global(.phone) .tools { padding: 10px 16px; flex-wrap: nowrap; flex-direction: column; align-items: stretch; }
-  :global(.phone) ul { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 16px 10px; padding: 4px 16px 24px; }
-  :global(.phone) li { contain-intrinsic-size: auto 215px; -webkit-touch-callout: none; user-select: none; }
-  :global(.phone) li :global(.picture) { border-radius: 6px; }
+  :global(.phone) ul { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 16px 10px; padding: 4px 16px 24px; --tall: 215px; }
+  :global(.phone) :is(ul, ol) { -webkit-touch-callout: none; user-select: none; }
+  :global(.phone) :is(ul, ol) :global(.picture) { border-radius: 6px; }
   :global(.phone) .name { margin-top: 6px; font-size: 14px; }
   :global(.phone) .hide { display: none; }
   /* The series to go on with: one card, the others wait at its side. */

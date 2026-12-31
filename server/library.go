@@ -34,9 +34,11 @@ type Series struct {
 	Chapters int    `json:"chapters"`
 	Others   int    `json:"others"` // specials, unrecognised names, backups
 	CBR      int    `json:"cbr"`
-	Bad      int    `json:"bad"`    // archives with damaged pages
-	ToWebP   int    `json:"toWebp"` // archives nobody converted
-	Copies   int    `json:"copies"` // pages that are there already, when somebody looked
+	Bad      int    `json:"bad"`     // archives with damaged pages
+	ToWebP   int    `json:"toWebp"`  // archives nobody converted
+	Copies   int    `json:"copies"`  // pages that are there already, when somebody looked
+	Pages    int    `json:"pages"`   // of the archives looked into
+	PerPage  int64  `json:"perPage"` // bytes for a page of those
 	Size     int64  `json:"size"`
 	Modified int64  `json:"modified"` // unix seconds, newest file
 	LTR      bool   `json:"ltr"`      // the covers depend on it
@@ -257,7 +259,7 @@ func outdate(tx execer, path, etag string) error {
 }
 
 func forget(tx execer, path string) error {
-	for _, q := range []string{`DELETE FROM files WHERE path = ?`, `DELETE FROM info WHERE path = ?`, `DELETE FROM thumbs WHERE path = ?`} {
+	for _, q := range []string{`DELETE FROM files WHERE path = ?`, `DELETE FROM info WHERE path = ?`, `DELETE FROM thumbs WHERE path = ?`, `DELETE FROM signs WHERE path = ?`} {
 		if _, err := tx.Exec(q, path); err != nil {
 			return err
 		}
@@ -315,7 +317,7 @@ func (a *App) Series() ([]Series, error) {
 		       SUM(lower(files.path) LIKE '%.cbr'), SUM(ifnull(problems, '[]') <> '[]'),
 		       SUM(` + unconverted + `),
 		       ifnull((SELECT pages FROM copies c WHERE c.series = files.series), 0),
-		       SUM(size), MAX(mtime) / 1000000000,
+		       SUM(ifnull(pages, 0)), ifnull(SUM(size) FILTER (WHERE pages > 0) / SUM(pages), 0), SUM(size), MAX(mtime) / 1000000000,
 		       ifnull((SELECT CASE chosen WHEN '' THEN found ELSE chosen END FROM directions d WHERE d.series = files.series), '') = 'ltr'
 		FROM files LEFT JOIN info ON info.path = files.path GROUP BY files.series`)
 	if err != nil {
@@ -325,11 +327,58 @@ func (a *App) Series() ([]Series, error) {
 	out := []Series{}
 	for rows.Next() {
 		var s Series
-		if err := rows.Scan(&s.Path, &s.Volumes, &s.Chapters, &s.Others, &s.CBR, &s.Bad, &s.ToWebP, &s.Copies, &s.Size, &s.Modified, &s.LTR); err != nil {
+		if err := rows.Scan(&s.Path, &s.Volumes, &s.Chapters, &s.Others, &s.CBR, &s.Bad, &s.ToWebP, &s.Copies, &s.Pages, &s.PerPage, &s.Size, &s.Modified, &s.LTR); err != nil {
 			return nil, err
 		}
 		s.Name = filepath.Base(s.Path)
 		out = append(out, s)
+	}
+	return out, rows.Err()
+}
+
+// Shelf is a series that has volumes, as they stand one beside the other.
+type Shelf struct {
+	Name    string      `json:"name"`
+	Path    string      `json:"path"`
+	LTR     bool        `json:"ltr"`
+	Volumes []ShelfBook `json:"volumes"`
+}
+
+type ShelfBook struct {
+	Number int    `json:"number"`
+	Path   string `json:"path"`
+	Etag   string `json:"etag"`
+	Pages  int    `json:"pages"` // 0: nobody looked into it yet
+}
+
+// shelves lists the volumes of every series, or of the one asked for.
+func (a *App) shelves(series string) ([]Shelf, error) {
+	if series != "" { // or a folder in it
+		series = a.seriesDir(filepath.Join(series, "x"))
+	}
+	rows, err := a.db.Query(`SELECT files.series, number, files.path, mtime, size, ifnull(pages, 0),
+			ifnull(CASE chosen WHEN '' THEN found ELSE chosen END, '') = 'ltr'
+		FROM files LEFT JOIN info ON info.path = files.path LEFT JOIN directions d ON d.series = files.series
+		WHERE kind = 'volume' AND ?1 IN ('', files.series) ORDER BY files.series, number, files.path`, series)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Shelf{}
+	for rows.Next() {
+		var s Shelf
+		var b ShelfBook
+		var mtime, size int64
+		if err := rows.Scan(&s.Path, &b.Number, &b.Path, &mtime, &size, &b.Pages, &s.LTR); err != nil {
+			return nil, err
+		}
+		b.Etag = makeEtag(mtime, size)
+		if len(out) == 0 || out[len(out)-1].Path != s.Path {
+			s.Name = filepath.Base(s.Path)
+			out = append(out, s)
+		}
+		last := &out[len(out)-1]
+		last.Volumes = append(last.Volumes, b)
 	}
 	return out, rows.Err()
 }

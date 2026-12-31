@@ -101,16 +101,31 @@
   const hints = { validate: 'deepHint', webp: 'onlySmaller', rename: 'renameHint', volumes: 'toVolumesHint', cbr: 'cbrShort', delete: 'deleteHint' }
   const operate = (skip = []) => operations.filter(([kind]) => !skip.includes(kind))
     .map(([kind, icon], i) => ({ label: title(kind), icon, line: !i, hint: hints[kind] && t(hints[kind]), key: kind === 'validate' ? 'F8' : '', run: () => (panel = kind) }))
+  // Tools with a page of their own; those for some files take the selection.
+  let tools = $derived.by(() => {
+    const cbz = scope.filter((f) => !isCbr(f) && f.kind !== 'backup')
+    const some = chosen.length ? { files: JSON.stringify(cbz.map((f) => f.name)) } : {}
+    return [
+      ['table', 'cut', 'tableSub', chosen.length ? some : {}, cbz.length],
+      ['recipe', 'zap', 'recipeSub', some, cbz.length],
+      ['covers', 'img', 'coversSub', {}, folder?.inLibrary && files.some((f) => f.kind === 'volume')],
+      ['shelf', 'lib', 'shelfSub', {}, folder?.inLibrary && files.some((f) => f.kind === 'volume')],
+      ['alike', 'search', 'alikeSub', {}, folder?.inLibrary && cbz.length],
+      ['copies', 'file', 'copiesSub', {}, folder?.inLibrary && cbz.length],
+      ['versus', 'merge', 'versusSub', {}, true],
+    ].filter(([, , , , fits]) => fits).map(([name, icon, hint, params]) => ({ label: name, icon, hint: t(hint), run: () => go(name, { path, ...params }) }))
+  })
   let next = $derived(resumeAt(files))
   let seen = $derived(files.filter((f) => f.reading?.done).length)
   const folderMenu = () => (menu = { title: folder.name, items: [
-    ...(files.length ? operate() : []), ...(folder.inLibrary ? folderActions(path, moved) : []),
+    ...(files.length ? [...operate(), ...tools.map((x, i) => ({ ...x, line: !i }))] : []), ...(folder.inLibrary ? folderActions(path, moved) : []),
     { label: 'refresh', icon: 'rev', line: true, run: () => load(path) },
   ] })
   // What the bar of the selection does not show already.
   const pickedMenu = () => (menu = { title: count(chosen.length, 'selectedOne', 'selected'), items: [
     ...(chosen.length === 1 ? actions(chosen[0]).filter((a) => ['open', 'read', 'download', 'copyPath', 'rename', 'manageInfo'].includes(a.label)) : []),
     ...operate(['validate', 'webp', ...(chosen.length === 1 ? ['rename'] : [])]),
+    ...tools.slice(0, 2).map((x, i) => ({ ...x, line: !i })),
     ...marks().slice(0, 2).map((m, i) => ({ ...m, line: !i })),
   ] })
   const title = (kind) => ({ cbr: 'cbrTitle', rename: 'renameAll', volumes: 'toVolumes' }[kind] ?? kind)
@@ -201,6 +216,7 @@
     {#each operations as [kind, icon] (kind)}
       <button aria-pressed={panel === kind} onclick={() => (panel = panel === kind ? '' : kind)}><Icon name={icon} /> {t(title(kind))}</button>
     {/each}
+    <button aria-haspopup="menu" onclick={(e) => { const r = e.currentTarget.getBoundingClientRect(); menu = { x: r.left, y: r.bottom + 4, title: t('tools'), items: tools } }}><Icon name="gear" /> {t('tools')}</button>
     {#if chosen.length}
       <button class="icon" aria-label={t('more')} title={t('more')} onclick={(e) => { const r = e.currentTarget.getBoundingClientRect(); menu = { x: r.left, y: r.bottom + 4, items: chosen.length > 1 ? marks() : actions(chosen[0]) } }}><Icon name="more" /></button>
     {/if}

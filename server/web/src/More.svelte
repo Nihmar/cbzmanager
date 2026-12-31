@@ -16,6 +16,8 @@
   <Icon name={icon} size={22} /> <span class="grow">{t(title)}<small class="muted">{hint}</small></span>
 {/snippet}
 <ul>
+  <li><a href={link('shelf')}>{@render row('lib', 'shelf', t('shelfSub'))}<Icon name="right" /></a></li>
+  <li><a href={link('map')}>{@render row('num', 'map', t('mapSub'))}<Icon name="right" /></a></li>
   <li><a href={link('folders')}>{@render row('folder', 'folders', t('foldersShort'))}<Icon name="right" /></a></li>
   <li><a href={link('trash')}>{@render row('trash', 'trash', inTrash)}<Icon name="right" /></a></li>
   <li><a href={link('settings')}>{@render row('gear', 'settings', t('settingsShort'))}<Icon name="right" /></a></li>

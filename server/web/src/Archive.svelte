@@ -165,10 +165,13 @@
     editing = null
   }
 
+  const findAlike = () => go('alike', { path: data.dir, samples: JSON.stringify(chosen.filter((p) => p.n !== undefined).slice(0, 20).map((p) => ({ path, n: p.n, etag: f.etag }))) })
+
   let actions = $derived([
     { label: 'edit', icon: 'edit', key: '↵', disabled: !chosen.length, run: () => (editing = chosen) },
     { label: 'replaceIt', icon: 'img', hint: t('replaceHint'), disabled: chosen.length !== 1, run: replace },
     { label: 'read', icon: 'eye', key: t('space'), disabled: chosen[0]?.n === undefined, run: () => read(chosen[0]) },
+    { label: 'findAlike', icon: 'search', disabled: !chosen.some((p) => p.n !== undefined), run: findAlike },
     { label: 'moveFirst', icon: 'first', line: true, run: () => moveTo(0) },
     { label: 'moveUp', icon: 'left', key: 'Alt ←', run: () => step(-1) },
     { label: 'moveDown', icon: 'right', key: 'Alt →', run: () => step(1) },
@@ -192,7 +195,7 @@
     { label: 'previousFile', icon: 'left', line: true, disabled: !data.prev, run: () => go('archive', { path: data.prev }) },
     { label: 'nextFile', icon: 'right', disabled: !data.next, run: () => go('archive', { path: data.next }) },
   ] })
-  const pickedMenu = () => (menu = { title: count(sel.size, 'pageOne', 'pageMany'), items: actions.filter((a) => ['replaceIt', 'read', 'moveFirst', 'moveLast'].includes(a.label)) })
+  const pickedMenu = () => (menu = { title: count(sel.size, 'pageOne', 'pageMany'), items: actions.filter((a) => ['replaceIt', 'read', 'findAlike', 'moveFirst', 'moveLast'].includes(a.label)) })
   const read = (p) => go('read', { path, n: p?.n ?? 0 })
   function openMenu(e, p) {
     e.preventDefault()

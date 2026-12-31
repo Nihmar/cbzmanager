@@ -23,7 +23,7 @@
 
   let j = $derived(data?.job)
   let rows = $derived((data?.items ?? []).filter((i) => filter === 'all' || i.state === filter))
-  let sizes = $derived(j && !['validate', 'merge', 'covers', 'copies', 'metadata', 'rename'].includes(j.kind))
+  let sizes = $derived(j && !['validate', 'merge', 'covers', 'copies', 'metadata', 'rename', 'signs', 'pick'].includes(j.kind))
 
   const note = (i) => {
     if (i.problems?.length) return i.problems.map(problemText).join('; ')

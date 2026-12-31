@@ -104,6 +104,7 @@ type App struct {
 	release func() // gives up the lock on the data folder
 	web     *internet
 	locks   sync.Map // path -> *sync.Mutex
+	widths  sync.Map // path and etag -> width of its pages, see version
 	running map[int64]*live
 	wake    map[string]chan struct{} // one per lane
 }
@@ -147,7 +148,7 @@ func (a *App) prepare(allow []string) error {
 			return err
 		}
 	}
-	if _, err := a.db.Exec(schema + trashSchema + jobSchema + editSchema + nightSchema + healthSchema + readingSchema + directionSchema + copiesSchema); err != nil {
+	if _, err := a.db.Exec(schema + trashSchema + jobSchema + editSchema + nightSchema + healthSchema + readingSchema + directionSchema + copiesSchema + alikeSchema); err != nil {
 		return err
 	}
 	// Whether converting to WebP was tried. Newer than the first databases: a higher indexVersion would throw away days

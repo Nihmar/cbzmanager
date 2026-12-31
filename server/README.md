@@ -27,6 +27,16 @@ this repository.
   Whole volumes named as chapters become `Series V001`, all or only the chosen ones.
 - **Page editor**: order, size, colours, cuts, pages replaced or added from the
   computer, covers from the internet (AVIF becomes WebP).
+- **Assembly table**: several archives of a series side by side; drag pages from
+  one to another, divide one in two, and save everything together.
+- **Recipes**: borders cut, deeper blacks, yellowing removed, double pages
+  divided, large pages reduced; set on one page, checked on a few, applied to all.
+- **Shelf**: the volumes as spines, as thick as their pages, with the gaps to fill.
+- **Map of the space**: which series take the most, and which have heavy pages.
+- **Matching covers**: covers in one style for the volumes that begin without one.
+- **Similar pages**: from one page of credits or advertisements to all those like
+  it in the series, also when they are not the same file.
+- **Two versions compared**: page over page, then the better file of each number.
 - **Background work**: a queue that survives restarts, and night analysis that
   only reads and suggests.
 - **Folders**: rename a whole series or move it to the trash, from the library or

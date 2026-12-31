@@ -140,6 +140,7 @@ func (a *App) routes(api *http.ServeMux, auth *Auth) {
 		out["series"], err = a.Series()
 		return out, err
 	}))
+	api.HandleFunc("GET /api/shelf", reply(func(r *http.Request) (any, error) { return a.shelves(r.URL.Query().Get("path")) }))
 	api.HandleFunc("POST /api/scan", func(w http.ResponseWriter, r *http.Request) {
 		go a.scanAndLog()
 		w.WriteHeader(http.StatusAccepted)
@@ -677,6 +678,11 @@ func newHandler(app *App, a *Auth) http.Handler {
 	app.directionRoutes(api)
 	app.bulkRoutes(api)
 	app.copiesRoutes(api)
+	app.tableRoutes(api)
+	app.recipeRoutes(api)
+	app.jacketRoutes(api)
+	app.alikeRoutes(api)
+	app.versusRoutes(api)
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {

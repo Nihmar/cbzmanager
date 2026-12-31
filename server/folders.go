@@ -32,7 +32,7 @@ func (a *App) checkFolder(p string) error {
 	// Reading only finds the files gone; anything else would write in the old place.
 	var busy bool
 	err = a.db.QueryRow(`SELECT EXISTS (SELECT 1 FROM job_items i JOIN jobs j ON j.id = i.job
-		WHERE j.state IN ('queued', 'running', 'finishing', 'paused') AND j.kind NOT IN ('validate', 'covers') AND `+under("i.path")+`)`, p).Scan(&busy)
+		WHERE j.state IN ('queued', 'running', 'finishing', 'paused') AND j.kind NOT IN ('validate', 'covers', 'signs') AND `+under("i.path")+`)`, p).Scan(&busy)
 	if err == nil && busy {
 		err = userError("busy")
 	}
@@ -64,7 +64,7 @@ func (a *App) renameFolder(p, name string) (string, error) {
 	defer tx.Rollback()
 	// Everything known goes along, and what is in the trash returns to the new place.
 	for _, c := range [][2]string{
-		{"files", "path"}, {"files", "series"}, {"info", "path"}, {"info", "dir"}, {"thumbs", "path"},
+		{"files", "path"}, {"files", "series"}, {"info", "path"}, {"info", "dir"}, {"thumbs", "path"}, {"signs", "path"},
 		{"edits", "path"}, {"pictures", "path"}, {"reading", "path"}, {"ignored", "path"},
 		{"directions", "series"}, {"suggested", "series"}, {"copies", "series"}, {"job_items", "path"}, {"trash", "path"}, {"trash", "stored"},
 	} {
@@ -128,7 +128,7 @@ func (a *App) discardFolder(p string) error {
 		return err
 	}
 	a.settle(id, false)
-	for _, table := range []string{"files", "info", "thumbs"} {
+	for _, table := range []string{"files", "info", "thumbs", "signs"} {
 		if _, err := a.db.Exec(`DELETE FROM `+table+` WHERE `+under("path"), p); err != nil {
 			return err
 		}

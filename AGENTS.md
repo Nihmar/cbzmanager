@@ -16,7 +16,8 @@ its code nor its `AGENTS.md`: do not treat paths under `porting/` as available
 in CI or on a fresh clone.
 
 > **Scope note:** `find-similar` and `delete-pages-by-id` are **out of scope**
-> and will not be ported. The batch `delete-pages` operation *is* implemented in
+> and will not be ported as commands (the server finds similar pages in its own
+> way, from pages chosen as samples: `alike.go`). The batch `delete-pages` operation *is* implemented in
 > the Lazarus GUI (`TDeletePagesThread`, `MnuDeletePages`), because it covers
 > deleting a page range from several archives at once.
 
@@ -50,6 +51,9 @@ first start and printed once. For UI work run `npm run dev` next to the server.
 | `jobs.go` | Persistent job queue with two lanes (user, night), live events |
 | `merge.go` | Chapters into volumes: planning (rules of `uservicemerge.pas`), writing, undoing, cover suggestions |
 | `edit.go` | Page editing: unsaved edits kept in the database, size/colours/cuts of a page, saving |
+| `table.go` | Assembly table: pages moved between the archives of a series, all written together |
+| `recipe.go` | Recipes: borders, blacks, yellowing, double and large pages; preview, job, saved ones |
+| `jackets.go` | Volumes that begin without a cover, pages with a drawing fit for one |
 | `bulk.go` | Merging many series: proposals from the index, one job for each series |
 | `reading.go` | How far every file was read, the order of reading, what to go on with |
 | `direction.go` | Reading direction of a series: found by page shape and genre, or chosen |
@@ -58,6 +62,8 @@ first start and printed once. For UI work run `npm run dev` next to the server.
 | `imagesearch.go` | Image search on nine sources and downloads from public addresses only |
 | `health.go` | What the index says needs attention, missing numbers, possible copies |
 | `copies.go` | Pages that are more than once in a series: the search, what to delete from each file |
+| `alike.go` | Pages that look like the chosen samples: a small sign of every page, the comparison |
+| `versus.go` | Two copies of a series: files paired by number, the better ones taken from the other |
 | `rename.go` | Standard names for the files of a folder, chapters named as volumes: preview, job, undo |
 | `ops.go` | Validate, WebP, CBR to CBZ, ComicInfo removal, page deletion |
 | `night.go` | Unattended analysis: files never checked, covers for merges |
@@ -66,6 +72,7 @@ first start and printed once. For UI work run `npm run dev` next to the server.
 | `web.go` | HTTP API and the embedded UI |
 | `web/src/` | Svelte UI; every string goes through `i18n.svelte.js` (English and Italian) |
 | `web/src/pages.js`, `metadata.js`, `colours.js`, `spread.js`, `bulk.js`, `copies.js`, `selection.svelte.js` | Logic without a browser, tested by `web/test/` |
+| `web/src/table.js`, `recipe.js`, `shelf.js`, `map.js`, `cover.js`, `alike.js`, `versus.js` | The same, one for each page of the tools |
 | `web/src/Sheet.svelte`, `More.svelte`, `back.js` | Only on a phone: panels from the bottom, what is not in its menu, the back gesture |
 | `web/src/near.js`, `Row.svelte` | Rows of a long list, filled when they come near the screen |
 | `testdata/pages.json` | Page lists such as "1, 7-10, last 2": one table for the server's and the interface's tests |
@@ -164,6 +171,20 @@ Decisions:
   since after a change the same numbers are other pages, and a file with nothing
   left goes to the trash whole.
 - **Libraries never overlap**: the index has one row per path.
+- **The assembly table is all or nothing** (`saveTable`): new files first, then
+  the changed ones, then the emptied ones, in one batch of the trash; an error
+  puts everything back. Its draft is an edit whose path is the folder.
+- **A recipe changes only the pages it has something to do on** (`cook`): the
+  others are copied byte for byte. Colour pages keep their tones and the first
+  page is never divided.
+- **Covers are drawn by the browser** (`cover.js`) and saved as an inserted page
+  through the edits: the server only says where one is missing.
+- **Similar pages are found from `signs`**, a few bytes for each page computed by
+  a job and dropped with the file. They only suggest: the deletion is that of the
+  repeated pages, with the etag of every file.
+- **Of two versions the library's folder keeps its names** (`pick`): the file
+  taken is copied over, the old one goes to the trash, and the other folder is
+  touched only when asked.
 - **One place decides what a phone is** (`phone` in `app.svelte.js`), and App
   marks the page with the class `phone`: styles say `:global(.phone)`, never a
   media query of their own. The same pages serve both; a phone shows `Menu` as a

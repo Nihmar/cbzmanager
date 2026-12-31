@@ -169,13 +169,19 @@ func (c Change) apply(data []byte, quality int) ([][]byte, error) {
 	}
 	var out [][]byte
 	for _, r := range c.pieces(w, h) {
-		var buf bytes.Buffer
-		if err := encodeAs(&buf, format, m.SubImage(r), quality); err != nil {
+		b, err := encoded(format, m.SubImage(r), quality)
+		if err != nil {
 			return nil, err
 		}
-		out = append(out, buf.Bytes())
+		out = append(out, b)
 	}
 	return out, nil
+}
+
+func encoded(format string, m image.Image, quality int) ([]byte, error) {
+	var buf bytes.Buffer
+	err := encodeAs(&buf, format, m, quality)
+	return buf.Bytes(), err
 }
 
 func encodeAs(w io.Writer, format string, m image.Image, quality int) error {
@@ -302,22 +308,7 @@ func (a *App) saveEdit(path, etag string, pages []Page, permanent bool) error {
 		e.name = p.Name
 		out = append(out, e)
 	}
-	for i := 1; i < len(out); i++ {
-		ordered = ordered && out[i-1].name < out[i].name
-	}
-	if !ordered {
-		number(out, max(4, padFor(len(out))))
-	}
-	count := len(out)
-	for _, e := range s.entries {
-		if isImage(e.name) {
-			continue
-		}
-		if strings.EqualFold(e.name, comicInfoName) {
-			e = withPageCount(e, count)
-		}
-		out = append(out, e)
-	}
+	out = s.rebuilt(out, ordered)
 	defer a.mem.acquire(2 * size)()
 	data, err := buildZip(out)
 	s.Close()
@@ -328,6 +319,28 @@ func (a *App) saveEdit(path, etag string, pages []Page, permanent bool) error {
 		return err
 	}
 	return a.dropEdit(path)
+}
+
+// rebuilt gives an archive other pages: numbered again when their names do not
+// follow the order, and with everything that is not a page behind them.
+func (s *source) rebuilt(pages []entry, ordered bool) []entry {
+	for i := 1; i < len(pages); i++ {
+		ordered = ordered && pages[i-1].name < pages[i].name
+	}
+	if !ordered {
+		number(pages, max(4, padFor(len(pages))))
+	}
+	count := len(pages)
+	for _, e := range s.entries {
+		if isImage(e.name) {
+			continue
+		}
+		if strings.EqualFold(e.name, comicInfoName) {
+			e = withPageCount(e, count)
+		}
+		pages = append(pages, e)
+	}
+	return pages
 }
 
 func (a *App) dropEdit(path string) error {

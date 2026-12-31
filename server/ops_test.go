@@ -282,6 +282,64 @@ func TestLibraryToWebP(t *testing.T) {
 	left(1)
 }
 
+// What the server writes itself is not to convert, unless its sources were.
+func TestWrittenFilesStayConverted(t *testing.T) {
+	root := t.TempDir()
+	a := testApp(t, root)
+	startLanes(t, a)
+	left := func(when string, want int) {
+		t.Helper()
+		n := 0
+		s, err := a.Series()
+		for _, x := range s {
+			n += x.ToWebP
+		}
+		if err != nil || n != want {
+			t.Errorf("%s: %d to convert, want %d (%v)", when, n, want, err)
+		}
+	}
+	merge := func(series string) int64 {
+		t.Helper()
+		dir := filepath.Join(root, series)
+		names, _ := archiveNames(dir)
+		plan, err := planMerge(dir, series, names, collectChapters(names, series), []int{2})
+		if err != nil {
+			t.Fatal(err)
+		}
+		id, err := enqueueMerge(a, dir, plan, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		waitJob(t, a, id)
+		return id
+	}
+	// A is converted, B is better left as it is, C is to convert.
+	for series, page := range map[string]string{"A": ".webp", "B": ".gif", "C": ".jpg"} {
+		for n := 1; n <= 2; n++ {
+			writeCBZ(t, filepath.Join(root, series, fmt.Sprintf("%s - %04d.cbz", series, n)),
+				map[string]string{"1" + page: gifPage, "2" + page: gifPage + "x", "ComicInfo.xml": "<ComicInfo/>"})
+		}
+	}
+	mustScan(t, a)
+	left("nobody looked inside", 6)
+	for n := 1; n <= 2; n++ {
+		a.setTried(filepath.Join(root, "B", fmt.Sprintf("B - %04d.cbz", n)))
+	}
+	left("B tried", 4)
+	runNow(t, a, "comicinfo", Params{}, filepath.Join(root, "B", "B - 0001.cbz"))
+	left("ComicInfo removed", 4)
+	merge("A")
+	left("WebP chapters merged", 2)
+	merge("B")
+	left("tried chapters merged", 2)
+	id := merge("C")
+	left("other chapters merged", 1)
+	if _, err := a.undoMerge(fmt.Sprint(id)); err != nil {
+		t.Fatal(err)
+	}
+	left("merge undone", 2)
+}
+
 func TestOlderIndexKeepsItsValidations(t *testing.T) {
 	a, root := testLibrary(t)
 	mustScan(t, a)

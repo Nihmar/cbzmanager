@@ -86,6 +86,8 @@ func (a *App) replace(batch int64, reason, path, etag string, data []byte, perma
 	if err != nil {
 		return err
 	}
+	tried := -1 // pages that conversion left as they are
+	a.db.QueryRow(`SELECT pages - webp FROM info WHERE path = ? AND tried`, path).Scan(&tried)
 	hash := sha256.Sum256(data)
 	id, stored, err := a.stash(batch, reason, path, st.Size(), hex.EncodeToString(hash[:]))
 	if err != nil {
@@ -101,6 +103,9 @@ func (a *App) replace(batch int64, reason, path, etag string, data []byte, perma
 	os.Chmod(path, st.Mode().Perm()) // best effort: many shares have no modes
 	a.settle(id, permanent)
 	a.touch(path)
+	if _, err := a.db.Exec(`UPDATE info SET tried = 1 WHERE path = ? AND pages - webp <= ?`, path, tried); err != nil {
+		log.Printf("index %s: %v", path, err)
+	}
 	return nil
 }
 

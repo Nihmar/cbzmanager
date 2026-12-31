@@ -259,6 +259,9 @@ func mergeVolume(t *task, target string) (Result, error) {
 	if errors.Is(err, fs.ErrExist) && sameContent(target, sha256.Sum256(data)) == nil {
 		err = nil // written just before the server stopped
 	}
+	if err == nil && t.converted(v.Chapters) {
+		t.setTried(target)
+	}
 	return res, err
 }
 

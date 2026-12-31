@@ -27,6 +27,8 @@ this repository.
   Whole volumes named as chapters become `Series V001`, all or only the chosen ones.
 - **Page editor**: order, size, colours, cuts, pages replaced or added from the
   computer, covers from the internet (AVIF becomes WebP).
+- **Assembly table**: several archives of a series side by side; drag pages from
+  one to another, divide one in two, and save everything together.
 - **Background work**: a queue that survives restarts, and night analysis that
   only reads and suggests.
 - **Folders**: rename a whole series or move it to the trash, from the library or

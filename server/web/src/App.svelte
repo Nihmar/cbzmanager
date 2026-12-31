@@ -15,13 +15,15 @@
   import Login from './Login.svelte'
   import Reader from './Reader.svelte'
   import Settings from './Settings.svelte'
+  import Table from './Table.svelte'
   import Merge from './Merge.svelte'
   import MergeAll from './MergeAll.svelte'
   import More from './More.svelte'
   import { applyTheme } from './theme.js'
   import Trash from './Trash.svelte'
 
-  const pages = { library: Library, folder: Folder, archive: Archive, comicinfo: ComicInfo, folders: Folders, jobs: Jobs, job: Job, merge: Merge, mergeall: MergeAll, copies: Copies, health: Health, trash: Trash, settings: Settings, more: More }
+  const pages = { library: Library, folder: Folder, archive: Archive, comicinfo: ComicInfo, folders: Folders, jobs: Jobs, job: Job, merge: Merge, mergeall: MergeAll, copies: Copies, health: Health, trash: Trash, settings: Settings, more: More,
+    table: Table }
   const all = [['library', 'lib'], ['folders', 'folder'], ['jobs', 'job'], ['health', 'heart'], ['trash', 'trash'], ['settings', 'gear']]
   // A thumb reaches four of them, the others are behind the last one.
   let nav = $derived(phone.current ? [...all.filter(([n]) => ['library', 'jobs', 'health'].includes(n)), ['more', 'menu']] : all)

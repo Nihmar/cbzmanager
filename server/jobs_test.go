@@ -133,7 +133,7 @@ func TestOperations(t *testing.T) {
 		t.Errorf("webp: %v", got)
 	}
 	var known int
-	if a.db.QueryRow(`SELECT COUNT(*) FROM info WHERE path = ?`, p).Scan(&known); known != 0 {
+	if a.db.QueryRow(`SELECT COUNT(*) FROM info WHERE path = ? AND problems <> '[]'`, p).Scan(&known); known != 0 {
 		t.Error("the old problems must not be reported for the new file")
 	}
 	if r := runNow(t, a, "webp", Params{}, p); r[0].state != "skipped" || r[0].Note != "already" {
@@ -426,7 +426,7 @@ func TestExpand(t *testing.T) {
 	v1, ch, sp := filepath.Join(akira, "Akira V001.cbz"), filepath.Join(akira, "Akira - 0010.cbz"), filepath.Join(akira, "Specials", "Akira - SP01.cbz")
 	check := func(when string, want []string, paths ...string) {
 		t.Helper()
-		got, err := a.expand(paths, isCBZ)
+		got, err := a.expand(paths, isCBZ, "1")
 		slices.Sort(got)
 		slices.Sort(want)
 		if err != nil || !slices.Equal(got, want) {
@@ -439,7 +439,7 @@ func TestExpand(t *testing.T) {
 	check("a file twice, and its folder", []string{v1, ch, sp}, v1, akira, v1+"/.", akira+"/")
 	check("a library", []string{v1, ch, sp, filepath.Join(root, "Pluto", "Pluto - 0001.cbz")}, root)
 	for _, p := range []string{filepath.Join(akira, "none.cbz"), "/etc/passwd", filepath.Join(root, ".Trash-1000"), "Akira"} {
-		if got, err := a.expand([]string{p}, isCBZ); err == nil {
+		if got, err := a.expand([]string{p}, isCBZ, "1"); err == nil {
 			t.Errorf("%s gave %v", p, got)
 		}
 	}

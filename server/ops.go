@@ -8,6 +8,7 @@ import (
 	"image/gif"
 	"image/jpeg"
 	"io"
+	"log"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -220,15 +221,34 @@ func unique(entries []entry) {
 	}
 }
 
-func toWebP(t *task, p string) (Result, error) {
+// setTried remembers that the pages of an archive that are not WebP stay so.
+func (a *App) setTried(p string) {
+	st, err := os.Stat(p)
+	if err == nil {
+		_, err = a.info(p, st)
+	}
+	if err == nil {
+		_, err = a.db.Exec(`UPDATE info SET tried = 1 WHERE path = ?`, p)
+	}
+	if err != nil {
+		log.Printf("webp: %v", err) // tried again next time
+	}
+}
+
+func toWebP(t *task, p string) (res Result, err error) {
 	s, err := openSource(p)
 	if err != nil {
 		return Result{}, err
 	}
-	defer s.Close()
+	defer func() {
+		s.Close()
+		if err == nil || errors.Is(err, errSkipped) {
+			t.setTried(p)
+		}
+	}()
 	defer t.mem.acquire(2 * s.size)()
 	pages := s.pages()
-	res := Result{Before: s.size, After: s.size, Pages: len(pages)}
+	res = Result{Before: s.size, After: s.size, Pages: len(pages)}
 	if len(pages) == 0 {
 		return res, userError("noimages")
 	}

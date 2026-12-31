@@ -9,11 +9,13 @@ import (
 	"image"
 	"image/color"
 	"image/gif"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func animation() string {
@@ -231,6 +233,71 @@ func TestThumbsFollowTheFile(t *testing.T) {
 		t.Errorf("%v", err)
 	}
 	if err := a.pruneThumbs(); err != nil {
+		t.Error(err)
+	}
+}
+
+// The library converts what nobody tried yet, and never the same file twice.
+func TestLibraryToWebP(t *testing.T) {
+	root := t.TempDir()
+	a := testApp(t, root)
+	startLanes(t, a)
+	var dot bytes.Buffer // grows as WebP
+	gif.Encode(&dot, image.NewPaletted(image.Rect(0, 0, 1, 1), color.Palette{color.Black, color.White}), nil)
+	at := func(n string) string { return filepath.Join(root, "S", n) }
+	writeCBZ(t, at("S - 0001.cbz"), map[string]string{"1.jpg": photo(1), "2.jpg": photo(2), "ComicInfo.xml": "<ComicInfo/>"})
+	writeCBZ(t, at("S - 0002.cbz"), map[string]string{"1.gif": dot.String()})
+	writeCBZ(t, at("S - 0003.cbz"), map[string]string{"1.webp": "x", "2.webp": "x", "3.jpg": photo(3)})
+	writeCBZ(t, at("S - 0004_OLD.cbz"), map[string]string{"1.jpg": photo(4)})
+	writeCBZ(t, at("S - 0005.cbr"), map[string]string{"1.jpg": photo(5)})
+	mustScan(t, a)
+	left := func(want int) {
+		t.Helper()
+		if s, err := a.Series(); err != nil || len(s) != 1 || s[0].ToWebP != want {
+			t.Errorf("%+v %v, want %d", s, err, want)
+		}
+	}
+	left(3) // nobody looked inside
+	st, _ := os.Stat(at("S - 0003.cbz"))
+	a.info(at("S - 0003.cbz"), st)
+	left(2)
+	o := Params{KeepInfo: true, KeepNames: true}
+	got := map[string]string{}
+	for _, i := range runNow(t, a, "webp", o, root) {
+		got[filepath.Base(i.path)] = i.state + i.Note
+	}
+	if !maps.Equal(got, map[string]string{"S - 0001.cbz": "ok", "S - 0002.cbz": "skippednotsmaller"}) {
+		t.Errorf("%v", got)
+	}
+	if n := names(t, at("S - 0001.cbz")); !slices.Equal(n, []string{"1.webp", "2.webp", "ComicInfo.xml"}) {
+		t.Errorf("%v", n)
+	}
+	left(0)
+	if _, err := a.addJob("webp", "", []string{root}, o); err == nil {
+		t.Error("nothing is left to convert")
+	}
+	time.Sleep(10 * time.Millisecond)
+	writeCBZ(t, at("S - 0002.cbz"), map[string]string{"1.jpg": photo(6), "2.jpg": photo(7)}) // another file
+	mustScan(t, a)
+	left(1)
+}
+
+func TestOlderIndexKeepsItsValidations(t *testing.T) {
+	a, root := testLibrary(t)
+	mustScan(t, a)
+	p := filepath.Join(root, "Pluto", "Pluto - 0001.cbz")
+	st, _ := os.Stat(p)
+	a.info(p, st)
+	if _, err := a.db.Exec(`UPDATE info SET depth = 'deep'; ALTER TABLE info DROP COLUMN tried`); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.prepare(nil); err != nil {
+		t.Fatal(err)
+	}
+	if i, err := a.info(p, st); err != nil || i.Depth != "deep" {
+		t.Errorf("%+v %v", i, err)
+	}
+	if _, err := a.Series(); err != nil {
 		t.Error(err)
 	}
 }

@@ -4,7 +4,7 @@
 
 <script>
   import { onDestroy, onMount, tick } from 'svelte'
-  import { api, app, attempt, base, folderActions, go, link, live, phone, shortName, url } from './app.svelte.js'
+  import { api, app, ask, attempt, base, folderActions, go, link, live, phone, shortName, startJob, url } from './app.svelte.js'
   import Header from './Header.svelte'
   import Icon from './Icon.svelte'
   import { count, num, size, t } from './i18n.svelte.js'
@@ -36,8 +36,22 @@
     menu = { ...at, title: s.name, items: [
       { label: 'open', icon: 'folder', run: () => go('folder', { path: s.path }) },
       ...(s.chapters > s.cbr ? [{ label: 'mergeTitle', icon: 'merge', run: () => go('merge', { path: s.path }) }] : []),
+      ...(s.toWebp ? [{ label: 'webp', icon: 'img', run: () => convert([s]) }] : []),
       ...folderActions(s.path, load),
     ] }
+  }
+
+  // Converts to WebP what is not yet: the server knows which files.
+  const webpMenu = (e) => {
+    const r = e.currentTarget.getBoundingClientRect()
+    menu = { x: r.left, y: r.bottom + 4, title: t('webp'), items: [
+      { label: 'now', icon: 'play', run: () => convert(shown) },
+      { label: 'tonight', icon: 'job', run: () => convert(shown, 'night') },
+    ] }
+  }
+  async function convert(list, lane) {
+    const n = list.reduce((sum, s) => sum + s.toWebp, 0)
+    if (await ask({ title: 'webp', text: `${count(n, 'archive', 'archives')}. ${t('webpText')}`, ok: 'convert' })) startJob('webp', list.map((s) => s.path), { keepInfo: true, keepNames: true }, lane)
   }
 
   let left = '' // the series that was opened
@@ -83,6 +97,7 @@
     all: () => true,
     merge: (s) => s.chapters >= data.perVolume,
     bad: (s) => s.bad > 0,
+    toWebp: (s) => s.toWebp > 0,
     cbr: (s) => s.cbr > 0,
     volumesOnly: (s) => s.volumes > 0 && !s.chapters && !s.others,
   }
@@ -166,6 +181,7 @@
       {/each}
     </div>
     {#if filter === 'merge'}<a class="button" href={link('mergeall')}><Icon name="merge" /> {t('mergeAll')}</a>{/if}
+    {#if filter === 'toWebp' && shown.length}<button onclick={webpMenu}><Icon name="img" /> {t('webp')}</button>{/if}
     {#if !phone.current}<select class="sort" bind:value={sort} aria-label={t('sort')}>
       {#each Object.keys(sorts) as s (s)}<option value={s}>{t(s)}</option>{/each}
     </select>

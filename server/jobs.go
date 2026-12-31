@@ -247,8 +247,9 @@ func (a *App) begin(id int64, l *live) (end func()) {
 	}
 }
 
-// expand turns the chosen files and folders into the archives they hold.
-func (a *App) expand(paths []string, accepts func(string) bool) ([]string, error) {
+// expand turns the chosen files and folders into the archives they hold; of a
+// folder in the index only those that match the condition.
+func (a *App) expand(paths []string, accepts func(string) bool, only string) ([]string, error) {
 	var out []string
 	dirs := map[string]error{}
 	for _, p := range paths {
@@ -277,20 +278,26 @@ func (a *App) expand(paths []string, accepts func(string) bool) ([]string, error
 			continue
 		}
 		var found []string
-		rows, err := a.db.Query(`SELECT path FROM files WHERE root = ?1 OR series = ?1 ORDER BY series, kind DESC, number, path`, p)
+		indexed := false
+		rows, err := a.db.Query(`SELECT files.path, `+only+` FROM files LEFT JOIN info ON info.path = files.path
+			WHERE root = ?1 OR series = ?1 ORDER BY series, kind DESC, number, files.path`, p)
 		if err != nil {
 			return nil, err
 		}
 		for rows.Next() {
 			var f string
-			if err := rows.Scan(&f); err != nil {
+			var match bool
+			if err := rows.Scan(&f, &match); err != nil {
 				rows.Close()
 				return nil, err
 			}
-			found = append(found, f)
+			indexed = true
+			if match {
+				found = append(found, f)
+			}
 		}
 		rows.Close()
-		if found == nil {
+		if !indexed {
 			files, err := walkSeries("", p)
 			if err != nil {
 				return nil, err
@@ -314,7 +321,11 @@ func (a *App) addJob(kind, lane string, paths []string, p Params) (int64, error)
 	if !ok || op.accepts == nil {
 		return 0, userError("badrequest")
 	}
-	files, err := a.expand(paths, op.accepts)
+	only := "1"
+	if kind == "webp" && !p.Reencode {
+		only = unconverted
+	}
+	files, err := a.expand(paths, op.accepts, only)
 	if err != nil {
 		return 0, err
 	}

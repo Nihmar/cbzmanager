@@ -313,10 +313,52 @@ func TestCancelAndForgetEverything(t *testing.T) {
 	if j, _ := a.jobs(`1`); len(j) != 1 || j[0].ID != waiting {
 		t.Errorf("only the waiting job must stay: %d", len(j))
 	}
-	for _, action := range []string{"pause", "retry", ""} {
+	for _, action := range []string{"first", "retry", ""} {
 		if err := a.controlAll(action); !errors.Is(err, userError("badrequest")) {
 			t.Errorf("%q: %v", action, err)
 		}
+	}
+}
+
+func TestPauseAndResumeAll(t *testing.T) {
+	a, files := queueFixture(t, 1)
+	started, release := slowOperation(t)
+	defer startLanes(t, a)()
+	var ids []int64
+	for range 3 {
+		id, err := a.addJob("slow", "", files, Params{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, id)
+	}
+	<-started
+	if err := errors.Join(a.control(ids[2], "first"), a.controlAll("pause")); err != nil {
+		t.Fatal(err)
+	}
+	for a.isRunning(ids[0]) {
+		time.Sleep(time.Millisecond)
+	}
+	for _, id := range ids {
+		if s := state(t, a, id).State; s != "paused" {
+			t.Errorf("job %d: %s", id, s)
+		}
+	}
+	select {
+	case n := <-started:
+		t.Errorf("%s was started while everything was being paused", n)
+	default:
+	}
+	if err := a.controlAll("resume"); err != nil {
+		t.Fatal(err)
+	}
+	<-started
+	if s := state(t, a, ids[2]).State; s != "running" {
+		t.Errorf("the one moved first is %s", s)
+	}
+	close(release)
+	for _, id := range ids {
+		waitJob(t, a, id)
 	}
 }
 

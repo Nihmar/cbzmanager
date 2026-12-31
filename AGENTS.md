@@ -151,6 +151,10 @@ Decisions:
   new column holding a path must be added there.
 - **One merge of a series at a time** (`queueMerge`): a second one would number
   its volumes as the first.
+- **What is left to convert is not what is not WebP** (`unconverted`): pages that
+  would grow stay as they are, so an archive tried once (`info.tried`) or mostly
+  WebP is done. New columns of `info` are added in `prepare`: raising
+  `indexVersion` drops the index, and with it days of validation.
 - **Libraries never overlap**: the index has one row per path.
 - **One place decides what a phone is** (`phone` in `app.svelte.js`), and App
   marks the page with the class `phone`: styles say `:global(.phone)`, never a

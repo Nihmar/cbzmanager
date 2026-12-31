@@ -299,7 +299,7 @@ func (a *App) routes(api *http.ServeMux, auth *Auth) {
 		if err != nil {
 			return nil, err
 		}
-		files, err := a.expand(in.Paths, isArchive)
+		files, err := a.expand(in.Paths, isArchive, "1")
 		if err != nil {
 			return nil, err
 		}

@@ -150,6 +150,16 @@ func (a *App) prepare(allow []string) error {
 	if _, err := a.db.Exec(schema + trashSchema + jobSchema + editSchema + nightSchema + healthSchema + readingSchema + directionSchema); err != nil {
 		return err
 	}
+	// Whether converting to WebP was tried. Newer than the first databases: a higher indexVersion would throw away days
+	// of validation.
+	var has bool
+	if err := a.db.QueryRow(`SELECT COUNT(*) > 0 FROM pragma_table_info('info') WHERE name = 'tried'`).Scan(&has); err != nil {
+		return err
+	} else if !has {
+		if _, err := a.db.Exec(`ALTER TABLE info ADD COLUMN tried INTEGER NOT NULL DEFAULT 0`); err != nil {
+			return err
+		}
+	}
 	for _, d := range allow {
 		d, err := filepath.Abs(d)
 		if err != nil {

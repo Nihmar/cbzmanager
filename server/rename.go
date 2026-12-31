@@ -138,7 +138,7 @@ func (a *App) previewNames(r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	files, err := a.expand(in.Paths, isArchive)
+	files, err := a.expand(in.Paths, isArchive, "1")
 	if err != nil {
 		return nil, err
 	}

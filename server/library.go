@@ -34,7 +34,8 @@ type Series struct {
 	Chapters int    `json:"chapters"`
 	Others   int    `json:"others"` // specials, unrecognised names, backups
 	CBR      int    `json:"cbr"`
-	Bad      int    `json:"bad"` // archives with damaged pages
+	Bad      int    `json:"bad"`    // archives with damaged pages
+	ToWebP   int    `json:"toWebp"` // archives nobody converted
 	Size     int64  `json:"size"`
 	Modified int64  `json:"modified"` // unix seconds, newest file
 	LTR      bool   `json:"ltr"`      // the covers depend on it
@@ -296,11 +297,18 @@ func (a *App) touch(path string) {
 	}
 }
 
+// unconverted picks the archives worth converting to WebP. A page that would grow
+// stays as it is, so what was tried once, or is mostly WebP, is done; what nobody
+// looked into yet counts.
+const unconverted = `(lower(files.path) LIKE '%.cbz' AND kind <> 'backup' AND
+	(info.path IS NULL OR NOT tried AND pages - json_array_length(problems) > 2 * webp))`
+
 func (a *App) Series() ([]Series, error) {
 	rows, err := a.db.Query(`
 		SELECT series, SUM(kind = 'volume'), SUM(kind = 'chapter'),
 		       SUM(kind NOT IN ('volume', 'chapter')),
 		       SUM(lower(files.path) LIKE '%.cbr'), SUM(ifnull(problems, '[]') <> '[]'),
+		       SUM(` + unconverted + `),
 		       SUM(size), MAX(mtime) / 1000000000,
 		       ifnull((SELECT CASE chosen WHEN '' THEN found ELSE chosen END FROM directions d WHERE d.series = files.series), '') = 'ltr'
 		FROM files LEFT JOIN info ON info.path = files.path GROUP BY files.series`)
@@ -311,7 +319,7 @@ func (a *App) Series() ([]Series, error) {
 	out := []Series{}
 	for rows.Next() {
 		var s Series
-		if err := rows.Scan(&s.Path, &s.Volumes, &s.Chapters, &s.Others, &s.CBR, &s.Bad, &s.Size, &s.Modified, &s.LTR); err != nil {
+		if err := rows.Scan(&s.Path, &s.Volumes, &s.Chapters, &s.Others, &s.CBR, &s.Bad, &s.ToWebP, &s.Size, &s.Modified, &s.LTR); err != nil {
 			return nil, err
 		}
 		s.Name = filepath.Base(s.Path)

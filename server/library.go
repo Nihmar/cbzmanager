@@ -353,6 +353,9 @@ type ShelfBook struct {
 
 // shelves lists the volumes of every series, or of the one asked for.
 func (a *App) shelves(series string) ([]Shelf, error) {
+	if series != "" { // or a folder in it
+		series = a.seriesDir(filepath.Join(series, "x"))
+	}
 	rows, err := a.db.Query(`SELECT files.series, number, files.path, mtime, size, ifnull(pages, 0),
 			ifnull(CASE chosen WHEN '' THEN found ELSE chosen END, '') = 'ltr'
 		FROM files LEFT JOIN info ON info.path = files.path LEFT JOIN directions d ON d.series = files.series

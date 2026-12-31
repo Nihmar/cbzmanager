@@ -28,6 +28,9 @@ func TestShelves(t *testing.T) {
 	if v := s.Volumes[0]; v.Pages != 2 || v.Etag == "" || v.Path != filepath.Join(akira, "Akira V001.cbz") {
 		t.Errorf("%+v", v)
 	}
+	if one, _ := a.shelves(filepath.Join(akira, "Volumes")); len(one) != 1 || one[0].Path != akira {
+		t.Errorf("from a folder of the series: %+v", one)
+	}
 	if one, _ := a.shelves(filepath.Join(root, "Pluto")); len(one) != 0 {
 		t.Errorf("%+v", one)
 	}

@@ -708,14 +708,17 @@ func (a *App) control(id int64, action string) error {
 	return nil
 }
 
-// controlAll cancels every job that is not over, or forgets every one that is.
+// controlAll pauses, resumes or cancels every job that is not over, or forgets
+// every one that is.
 func (a *App) controlAll(action string) error {
-	states, ok := map[string]string{"cancel": `'queued', 'running', 'paused'`, "forget": `'done', 'cancelled'`}[action]
+	states, ok := map[string]string{"pause": `'queued', 'running'`, "resume": `'paused'`,
+		"cancel": `'queued', 'running', 'paused'`, "forget": `'done', 'cancelled'`}[action]
 	if !ok {
 		return userError("badrequest")
 	}
-	// The running ones last: stopping them first would start those waiting.
-	jobs, err := a.jobs(`state IN (` + states + `) ORDER BY state = 'running', id DESC`)
+	// The running ones last: stopping them first would start those waiting. The
+	// others in the order of the queue, since the first one resumed starts at once.
+	jobs, err := a.jobs(`state IN (` + states + `) ORDER BY state = 'running', priority DESC, id`)
 	for _, j := range jobs {
 		if e := a.control(j.ID, action); !errors.Is(e, fs.ErrNotExist) { // it may have changed meanwhile
 			err = errors.Join(err, e)

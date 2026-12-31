@@ -18,8 +18,12 @@
 
   let menu = $state(null)
   let running = $derived(live.active.some((j) => j.state !== 'finishing'))
+  let pausable = $derived(live.active.some((j) => ['queued', 'running'].includes(j.state)))
+  let paused = $derived(live.active.some((j) => j.state === 'paused'))
   const more = () => (menu = { title: t('jobs'), items: [
     { label: 'clearFinished', icon: 'check', disabled: !live.recent.length, run: () => all('forget') },
+    ...(pausable ? [{ label: 'pauseAll', icon: 'pause', run: () => all('pause') }] : []),
+    ...(paused ? [{ label: 'resumeAll', icon: 'play', run: () => all('resume') }] : []),
     { label: 'cancelAll', icon: 'x', danger: true, disabled: !running, run: cancelAll },
   ] })
 
@@ -35,6 +39,8 @@
 </script>
 
 <Header title={t('jobs')}>
+  {#if pausable}<button onclick={() => all('pause')}><Icon name="pause" /> {t('pauseAll')}</button>{/if}
+  {#if paused}<button onclick={() => all('resume')}><Icon name="play" /> {t('resumeAll')}</button>{/if}
   {#if running}<button onclick={cancelAll}><Icon name="x" /> {t('cancelAll')}</button>{/if}
   {#snippet compact()}<button class="icon plain" onclick={more} aria-label={t('more')}><Icon name="more" size={22} width={3} /></button>{/snippet}
 </Header>

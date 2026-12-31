@@ -129,15 +129,16 @@ type archivePage struct {
 
 func (a *App) routes(api *http.ServeMux, auth *Auth) {
 	api.HandleFunc("GET /api/library", reply(func(*http.Request) (any, error) {
-		series, err := a.Series()
-		if err != nil {
-			return nil, err
-		}
 		s := a.Settings()
+		// Before the series: a scan that ends in between must not look finished
+		// beside the list it found.
 		a.mu.Lock()
-		defer a.mu.Unlock()
-		return map[string]any{"libraries": s.Libraries, "series": series, "perVolume": s.PerVolume,
-			"scanning": a.scanning, "last": a.last, "error": a.lastErr}, nil
+		out := map[string]any{"libraries": s.Libraries, "perVolume": s.PerVolume,
+			"scanning": a.scanning, "last": a.last, "error": a.lastErr}
+		a.mu.Unlock()
+		var err error
+		out["series"], err = a.Series()
+		return out, err
 	}))
 	api.HandleFunc("POST /api/scan", func(w http.ResponseWriter, r *http.Request) {
 		go a.scanAndLog()

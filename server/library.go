@@ -292,6 +292,9 @@ func (a *App) touch(path string) {
 		if err == nil {
 			err = outdate(a.db, path, etagOf(st))
 		}
+		if err == nil && isArchive(path) { // or it counts as never looked into
+			_, err = a.info(path, st)
+		}
 	}
 	if err != nil {
 		log.Printf("index %s: %v", path, err)
@@ -301,8 +304,9 @@ func (a *App) touch(path string) {
 // unconverted picks the archives worth converting to WebP. A page that would grow
 // stays as it is, so what was tried once, or is mostly WebP, is done; what nobody
 // looked into yet counts.
-const unconverted = `(lower(files.path) LIKE '%.cbz' AND kind <> 'backup' AND
-	(info.path IS NULL OR NOT tried AND pages - json_array_length(problems) > 2 * webp))`
+const unconverted = `(lower(files.path) LIKE '%.cbz' AND kind <> 'backup' AND (info.path IS NULL OR ` + worthWebP + `))`
+
+const worthWebP = `NOT tried AND pages - json_array_length(problems) > 2 * webp`
 
 func (a *App) Series() ([]Series, error) {
 	rows, err := a.db.Query(`

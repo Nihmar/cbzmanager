@@ -235,6 +235,24 @@ func (a *App) setTried(p string) {
 	}
 }
 
+// converted tells whether none of the archives is worth converting to WebP.
+func (a *App) converted(files []string) bool {
+	for _, p := range files {
+		st, err := os.Stat(p)
+		if err == nil {
+			_, err = a.info(p, st)
+		}
+		worth := true
+		if err == nil {
+			err = a.db.QueryRow(`SELECT `+worthWebP+` FROM info WHERE path = ?`, p).Scan(&worth)
+		}
+		if err != nil || worth {
+			return false
+		}
+	}
+	return true
+}
+
 func toWebP(t *task, p string) (res Result, err error) {
 	s, err := openSource(p)
 	if err != nil {

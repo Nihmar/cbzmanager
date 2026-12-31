@@ -154,8 +154,10 @@ Decisions:
   its volumes as the first.
 - **What is left to convert is not what is not WebP** (`unconverted`): pages that
   would grow stay as they are, so an archive tried once (`info.tried`) or mostly
-  WebP is done. New columns of `info` are added in `prepare`: raising
-  `indexVersion` drops the index, and with it days of validation.
+  WebP is done. What the server writes is looked into at once (`touch`) and
+  inherits `tried`, a volume from its chapters. New columns of `info` are added
+  in `prepare`: raising `indexVersion` drops the index, and with it days of
+  validation.
 - **Repeated pages are found by checksum and size** from the directories of the
   archives, never by decoding: only copies that are the same byte for byte. The
   search changes nothing; a deletion carries the etag of every file (`Params.Cuts`),

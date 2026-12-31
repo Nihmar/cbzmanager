@@ -162,6 +162,7 @@ func init() { // the functions refer back to the map
 		"rename":    {run: renameFile, accepts: isArchive, files: 4},
 		"merge":     {run: mergeVolume, files: 4, after: afterMerge},
 		"covers":    {run: findCovers, files: 2},
+		"signs":     {run: readSigns, accepts: isCBZ, files: 2, after: afterCopies},
 		"copies":    {run: lookCopies, files: 2, after: afterCopies},
 	}
 }

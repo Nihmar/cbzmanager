@@ -1,5 +1,6 @@
 <script>
   import { app, follow, link, live, phone } from './app.svelte.js'
+  import Alike from './Alike.svelte'
   import Archive from './Archive.svelte'
   import Ask from './Ask.svelte'
   import ComicInfo from './ComicInfo.svelte'
@@ -27,7 +28,7 @@
   import Trash from './Trash.svelte'
 
   const pages = { library: Library, folder: Folder, archive: Archive, comicinfo: ComicInfo, folders: Folders, jobs: Jobs, job: Job, merge: Merge, mergeall: MergeAll, copies: Copies, health: Health, trash: Trash, settings: Settings, more: More,
-    table: Table, shelf: Shelf, map: Map, recipe: Recipe, covers: Covers }
+    table: Table, shelf: Shelf, map: Map, recipe: Recipe, covers: Covers, alike: Alike }
   const all = [['library', 'lib'], ['folders', 'folder'], ['jobs', 'job'], ['health', 'heart'], ['trash', 'trash'], ['settings', 'gear']]
   // A thumb reaches four of them, the others are behind the last one.
   let nav = $derived(phone.current ? [...all.filter(([n]) => ['library', 'jobs', 'health'].includes(n)), ['more', 'menu']] : all)

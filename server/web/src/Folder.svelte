@@ -110,6 +110,7 @@
       ['recipe', 'zap', 'recipeSub', some, cbz.length],
       ['covers', 'img', 'coversSub', {}, folder?.inLibrary && files.some((f) => f.kind === 'volume')],
       ['shelf', 'lib', 'shelfSub', {}, folder?.inLibrary && files.some((f) => f.kind === 'volume')],
+      ['alike', 'search', 'alikeSub', {}, folder?.inLibrary && cbz.length],
       ['copies', 'file', 'copiesSub', {}, folder?.inLibrary && cbz.length],
     ].filter(([, , , , fits]) => fits).map(([name, icon, hint, params]) => ({ label: name, icon, hint: t(hint), run: () => go(name, { path, ...params }) }))
   })

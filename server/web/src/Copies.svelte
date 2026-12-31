@@ -43,6 +43,7 @@
     <div class="row wrap"><div class="chips">
       <button class="filter" onclick={() => setAll('first')}>{t('allFirst')}</button>
       <button class="filter" disabled={!foot.pages} onclick={() => (choice = {})}>{t('clear')}</button>
+      <a class="button filter" href={link('alike', { path })}>{t('alike')}</a>
     </div></div>
     <ul>
       {#each found.groups as g, i (i)}

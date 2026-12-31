@@ -259,7 +259,7 @@ func outdate(tx execer, path, etag string) error {
 }
 
 func forget(tx execer, path string) error {
-	for _, q := range []string{`DELETE FROM files WHERE path = ?`, `DELETE FROM info WHERE path = ?`, `DELETE FROM thumbs WHERE path = ?`} {
+	for _, q := range []string{`DELETE FROM files WHERE path = ?`, `DELETE FROM info WHERE path = ?`, `DELETE FROM thumbs WHERE path = ?`, `DELETE FROM signs WHERE path = ?`} {
 		if _, err := tx.Exec(q, path); err != nil {
 			return err
 		}

@@ -34,6 +34,8 @@ this repository.
 - **Shelf**: the volumes as spines, as thick as their pages, with the gaps to fill.
 - **Map of the space**: which series take the most, and which have heavy pages.
 - **Matching covers**: covers in one style for the volumes that begin without one.
+- **Similar pages**: from one page of credits or advertisements to all those like
+  it in the series, also when they are not the same file.
 - **Background work**: a queue that survives restarts, and night analysis that
   only reads and suggests.
 - **Folders**: rename a whole series or move it to the trash, from the library or

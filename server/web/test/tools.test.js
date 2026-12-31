@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { isPicked, keyOf, toCut } from '../src/alike.js'
 import { colours, drawCover, plain, styles, titleLines } from '../src/cover.js'
 import { clean, ready, same, samples, steps } from '../src/recipe.js'
 
@@ -23,6 +24,14 @@ test('sample pages', () => {
   assert.ok(samples(files(2)).length === 1)
   assert.deepEqual(samples(files(1, 0)), [])
   assert.deepEqual(samples([]), [])
+})
+test('pages like the samples', () => {
+  const found = { files: [{ path: 'a', etag: '1', pages: 9 }, { path: 'b', etag: '2', pages: 1 }] }
+  const pages = [{ file: 0, n: 8 }, { file: 0, n: 0 }, { file: 0, n: 4, blank: true }, { file: 1, n: 0 }]
+  assert.deepEqual(pages.map((p) => isPicked(found, p, {})), [true, true, false, true])
+  assert.deepEqual(toCut(found, pages, {}), { files: [{ path: 'a', etag: '1', pages: '1, 9' }, { path: 'b', etag: '2', pages: '1' }], pages: 3, whole: 1 })
+  const picked = { [keyOf(found, pages[2])]: true, [keyOf(found, pages[3])]: false }
+  assert.deepEqual(toCut(found, pages, picked), { files: [{ path: 'a', etag: '1', pages: '1, 5, 9' }], pages: 3, whole: 0 })
 })
 test('titles on a cover', () => {
   assert.deepEqual(titleLines('Slam Dunk'), ['SLAM DUNK'])

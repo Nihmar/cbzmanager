@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -35,6 +36,32 @@ CREATE INDEX IF NOT EXISTS trash_batch ON trash(batch);
 CREATE TABLE IF NOT EXISTS writes (path TEXT PRIMARY KEY, size INTEGER NOT NULL, hash TEXT NOT NULL);`
 
 var errChanged = userError("changed")
+
+// The disk is reached through these, so that tests can play a share that says
+// one thing and does another.
+var (
+	osRename    = os.Rename
+	osRemoveAll = os.RemoveAll
+	// Linux believes what it knows about a file of a share for a second.
+	shareMemory = 1500 * time.Millisecond
+)
+
+// move renames a file or a folder. A share may answer with an error after doing
+// what it was asked, when the connection drops in between: what counts is where
+// the file is.
+func move(from, to string) error {
+	err := osRename(from, to)
+	if err == nil || errors.Is(err, syscall.EXDEV) || errors.Is(err, fs.ErrPermission) {
+		return err
+	}
+	time.Sleep(shareMemory)
+	if _, e := os.Lstat(from); errors.Is(e, fs.ErrNotExist) {
+		if _, e := os.Lstat(to); e == nil {
+			return nil
+		}
+	}
+	return err
+}
 
 // lock serialises everything that reads and then rewrites one archive.
 func (a *App) lock(path string) (unlock func()) {
@@ -191,8 +218,11 @@ func (a *App) stash(batch int64, reason, path string, size int64, hash string) (
 			return 0, "", err
 		}
 		id, _ = r.LastInsertId()
-		if err = os.Rename(path, stored); err == nil {
+		if err = move(path, stored); err == nil {
 			return id, stored, nil
+		}
+		if _, e := os.Lstat(path); e != nil {
+			return 0, "", err // nobody can say where it is now: the row stays, for recover
 		}
 		a.db.Exec(`DELETE FROM trash WHERE id = ?`, id)
 		removeEmpty(stored)
@@ -212,11 +242,17 @@ func (a *App) trashDirs(path string) []string {
 	return []string{own}
 }
 
-// removeEmpty drops the folders around a trashed file once they hold nothing.
-func removeEmpty(stored string) {
-	if os.Remove(filepath.Dir(stored)) == nil {
+// removeEmpty drops the folders around a trashed file once they hold nothing. It
+// tells whether the file is really gone: its folder, which held nothing else,
+// cannot be removed while it is there.
+func removeEmpty(stored string) bool {
+	if err := os.Remove(filepath.Dir(stored)); err == nil || errors.Is(err, fs.ErrNotExist) {
 		os.Remove(filepath.Dir(filepath.Dir(stored)))
+		return true
 	}
+	time.Sleep(shareMemory)
+	_, err := os.Lstat(stored)
+	return errors.Is(err, fs.ErrNotExist)
 }
 
 // putBack never overwrites: the caller holds the lock on path.
@@ -227,7 +263,7 @@ func putBack(stored, path string) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
-	if err := os.Rename(stored, path); err != nil {
+	if err := move(stored, path); err != nil {
 		return err
 	}
 	removeEmpty(stored)
@@ -270,7 +306,7 @@ func (a *App) recover() error {
 			_, storedErr := os.Lstat(t.stored)
 			st, pathErr := os.Lstat(t.path)
 			switch {
-			case storedErr != nil && pathErr == nil: // it never moved
+			case errors.Is(storedErr, fs.ErrNotExist) && pathErr == nil: // it never moved
 				a.db.Exec(`DELETE FROM trash WHERE id = ?`, t.id)
 				removeEmpty(t.stored)
 			case storedErr != nil: // neither is there: try again later
@@ -343,7 +379,10 @@ func (a *App) purge(where string, args ...any) (n int, err error) {
 	for _, t := range rows {
 		_, e := os.Lstat(t.stored)
 		if e == nil {
-			e = os.RemoveAll(t.stored) // a file or a whole folder
+			e = osRemoveAll(t.stored) // a file or a whole folder
+		}
+		if e == nil && !removeEmpty(t.stored) {
+			e = &fs.PathError{Op: "remove", Path: t.stored, Err: errors.New("still there")}
 		}
 		if errors.Is(e, fs.ErrNotExist) {
 			// Gone already, unless the whole disk is missing.
@@ -356,7 +395,6 @@ func (a *App) purge(where string, args ...any) (n int, err error) {
 			err = errors.Join(err, e)
 			continue
 		}
-		removeEmpty(t.stored)
 		if _, e := a.db.Exec(`DELETE FROM trash WHERE id = ?`, t.id); e != nil {
 			return n, errors.Join(err, e)
 		}
@@ -433,7 +471,7 @@ func (a *App) rename(path, name string) (string, error) {
 			return "", fs.ErrExist
 		}
 	}
-	if err := os.Rename(path, target); err != nil {
+	if err := move(path, target); err != nil {
 		return "", err
 	}
 	// The contents are the same: keep what is known about them, the edits that

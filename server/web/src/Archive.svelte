@@ -1,5 +1,5 @@
 <script>
-  import { onDestroy } from 'svelte'
+  import { onDestroy, tick } from 'svelte'
   import AddImage from './AddImage.svelte'
   import { api, app, ask, attempt, base, go, link, live, phone, toast, url } from './app.svelte.js'
   import Editor from './Editor.svelte'
@@ -24,6 +24,7 @@
   let adding = $state(false)
   let permanent = $state(false)
   let over = $state(-1)
+  let grid = $state()
   let input = $state()
   let other = $state() // the input for the picture that takes the place of a page
   let target = '' // that page
@@ -51,10 +52,14 @@
       sel.keep(order)
       error = ''
       const wanted = d.readonly || app.route.edit === undefined ? null : pages.find((x) => x.n === +app.route.edit)
-      if (wanted) { // once: not again after saving or going back
-        editing = [wanted]
+      const shown = pages.findIndex((x) => x.n === +app.route.show)
+      if (wanted || shown >= 0) { // once: not again after saving or going back
+        if (wanted) editing = [wanted]
         delete app.route.edit
+        delete app.route.show
         window.history.replaceState(null, '', link('archive', { path: p }))
+        await tick()
+        grid?.children[shown]?.scrollIntoView({ block: 'center' })
       }
     } catch (e) { if (p === path) error = e.message }
   }
@@ -287,7 +292,7 @@
         {#each problemHelp(f.problems) as h (h)}<p class="muted small">{h}</p>{/each}</div>
     {/if}
     {#if stale}<p class="note warn">{t('staleEdit')}</p>{/if}
-    <ul class="body" ondragover={(e) => e.preventDefault()} role="list">
+    <ul class="body" bind:this={grid} ondragover={(e) => e.preventDefault()} role="list">
       {#each pages as p, i (p.id)}
         <Tile src={pageUrl(p, true)} ratio="2 / 3" fit="contain" label={num(i + 1)} title={shownNames[i]}
           note={p.picture ? t('changed') : displaced.has(p.id) ? t('movedPage') : ext(p.name).slice(1)}

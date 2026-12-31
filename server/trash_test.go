@@ -187,3 +187,93 @@ func TestRestoreGroupFromThePage(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+// share plays a network disk whose answers cannot be trusted.
+func share(t *testing.T, rename func(from, to string) error, remove func(p string) error) {
+	t.Helper()
+	r, d, m := osRename, osRemoveAll, shareMemory
+	t.Cleanup(func() { osRename, osRemoveAll, shareMemory = r, d, m })
+	osRename, osRemoveAll, shareMemory = rename, remove, 0
+}
+
+func TestMovedDespiteTheError(t *testing.T) {
+	a, dir := trashFixture(t)
+	p := filepath.Join(dir, "a.cbz")
+	os.WriteFile(p, []byte("old"), 0o644)
+	share(t, func(from, to string) error { return errors.Join(os.Rename(from, to), fs.ErrNotExist) }, os.RemoveAll)
+	if err := a.discard(1, "removed", p, "", false); err != nil {
+		t.Fatal(err)
+	}
+	if got := trashNames(t, a); !slices.Equal(got, []string{"a.cbz"}) {
+		t.Errorf("not in the list: %v", got)
+	}
+	if n, err := a.restore(`1`); n != 1 || err != nil || read(t, p) != "old" {
+		t.Errorf("restored %d %v", n, err)
+	}
+	if err := a.replace(2, "edit", p, "", []byte("new"), false); err != nil || read(t, p) != "new" {
+		t.Errorf("replaced: %v", err)
+	}
+	if got := trashNames(t, a); !slices.Equal(got, []string{"a.cbz"}) {
+		t.Errorf("the original: %v", got)
+	}
+	if to, err := a.rename(p, "b.cbz"); err != nil || read(t, to) != "new" {
+		t.Errorf("renamed: %v", err)
+	}
+	if to, err := a.renameFolder(dir, "T"); err != nil || read(t, filepath.Join(to, "b.cbz")) != "new" {
+		t.Errorf("folder: %v", err)
+	}
+}
+
+func TestNotMoved(t *testing.T) {
+	a, dir := trashFixture(t)
+	p := filepath.Join(dir, "a.cbz")
+	os.WriteFile(p, []byte("old"), 0o644)
+	share(t, func(from, to string) error { return errors.New("host is down") }, os.RemoveAll)
+	if err := a.discard(1, "removed", p, "", false); err == nil || read(t, p) != "old" {
+		t.Errorf("%v", err)
+	}
+	if rows, _ := a.trashRows(`1`); len(rows) != 0 {
+		t.Errorf("%+v", rows)
+	}
+}
+
+// The share goes away during the move: the row must wait for it to come back.
+func TestNobodyKnowsWhereItIs(t *testing.T) {
+	a, dir := trashFixture(t)
+	root := filepath.Dir(dir)
+	p, away := filepath.Join(dir, "a.cbz"), t.TempDir()
+	os.WriteFile(p, []byte("old"), 0o644)
+	share(t, func(from, to string) error {
+		return errors.Join(os.Rename(from, to), os.Rename(dir, filepath.Join(away, "S")),
+			os.Rename(filepath.Join(root, trashName), filepath.Join(away, "T")), errors.New("host is down"))
+	}, os.RemoveAll)
+	if err := a.discard(1, "removed", p, "", false); err == nil {
+		t.Error("no error")
+	}
+	if err := a.recover(); err != nil || len(trashNames(t, a)) != 0 {
+		t.Errorf("settled without the share: %v", err)
+	}
+	os.Rename(filepath.Join(away, "S"), dir)
+	os.Rename(filepath.Join(away, "T"), filepath.Join(root, trashName))
+	if err := a.recover(); err != nil {
+		t.Fatal(err)
+	}
+	if got := trashNames(t, a); !slices.Equal(got, []string{"a.cbz"}) {
+		t.Errorf("%v", got)
+	}
+}
+
+func TestPurgeOnlySaysSo(t *testing.T) {
+	a, _ := trashFixture(t, "a.cbz")
+	share(t, os.Rename, func(string) error { return nil })
+	if n, err := a.purge(`1`); n != 0 || err == nil {
+		t.Errorf("%d %v", n, err)
+	}
+	if got := trashNames(t, a); !slices.Equal(got, []string{"a.cbz"}) {
+		t.Errorf("lost: %v", got)
+	}
+	osRemoveAll = os.RemoveAll
+	if n, err := a.purge(`1`); n != 1 || err != nil {
+		t.Errorf("%d %v", n, err)
+	}
+}

@@ -77,6 +77,10 @@ Decisions:
   renamed into `.cbzmanager-trash` on the same disk before the new file is
   written, and a row stored beforehand lets the next start undo an interrupted
   write. Every change to an existing file goes through `replace` or `discard`.
+- **An answer of the disk is not proof**: a share can report an error after moving
+  a file, or a deletion that never happens. Renames go through `move` and
+  deletions through `purge`, which look where the file is; when nobody can say,
+  the row of the trash stays for `recover`.
 - **Job items are independent and stored one by one**, so a job goes on after a
   restart and one bad file never stops the others.
 - **Unattended jobs only analyse and suggest**; changing a file always takes a

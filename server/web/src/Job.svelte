@@ -1,6 +1,6 @@
 <script>
   import { untrack } from 'svelte'
-  import { api, app, attempt, base, go, link, live, phone, toast } from './app.svelte.js'
+  import { api, app, attempt, base, go, link, live, parent, phone, toast } from './app.svelte.js'
   import Header from './Header.svelte'
   import Icon from './Icon.svelte'
   import { count, duration, errorText, i18n, num, problemHelp, problemsText, problemText, size, t, when } from './i18n.svelte.js'
@@ -33,7 +33,6 @@
     if (j.kind === 'covers') return `${t('coversFound')}: ${count(i.changed, 'volume', 'volumes')}`
     return j.kind === 'merge' ? count(i.changed, 'chapter', 'chapters') : `${num(i.changed)} ${t('pagesChanged')}`
   }
-  const parent = (p) => p.slice(0, Math.max(p.lastIndexOf('/'), p.lastIndexOf('\\')))
 
   async function restore() {
     const r = await attempt(() => api('POST', 'trash/restore', { batch: id }))

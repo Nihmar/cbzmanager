@@ -1,5 +1,5 @@
 <script>
-  import { api, app, attempt, base, live, link, phone, startJob } from './app.svelte.js'
+  import { api, app, attempt, base, link, live, parent, phone, startJob } from './app.svelte.js'
   import Header from './Header.svelte'
   import Icon from './Icon.svelte'
   import Menu from './Menu.svelte'
@@ -7,7 +7,7 @@
   import { infoJobs, shared } from './metadata.js'
 
   let path = $derived(app.route.path)
-  let dir = $derived(path.slice(0, Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'))))
+  let dir = $derived(parent(path))
   let data = $state.raw(null)
   let siblings = $state.raw([])
   let error = $state('')

@@ -65,6 +65,7 @@ export const link = (name, params = {}) => {
 export const go = (name, params) => { location.hash = link(name, params) }
 export const url = (what, params) => `/api/${what}?${new URLSearchParams(params)}`
 export const base = (path) => path.split(/[\\/]/).filter(Boolean).at(-1) ?? path
+export const parent = (path) => path.slice(0, Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')))
 // Inside a series the common "Series - " prefix only gets in the way.
 export function shortName(name, series) {
   name = name.replace(/\.cb[zr]$/i, '')

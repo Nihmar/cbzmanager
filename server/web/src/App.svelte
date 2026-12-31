@@ -55,45 +55,46 @@
 {:else}
   <div class="shell">
     <nav aria-label="cbzmanager">
-      <a class="brand" href={link('library')}><img src="/icon.svg" alt="" width="30" height="30" /> cbzmanager</a>
+      <a class="brand" href={link('library')} title="cbzmanager"><img src="/icon.svg" alt="cbzmanager" width="32" height="32" /></a>
       {#each nav as [name, icon] (name)}
         <a href={link(name)} aria-current={active === name ? 'page' : undefined} title={t(name)}>
-          <span class="sign"><Icon name={icon} size={phone.current ? 22 : 19} /></span> <span class="grow label">{t(name)}</span>
+          <span class="sign"><Icon name={icon} size={22} /></span> <span class="label">{t(name)}</span>
           {#if counts[name]}<span class={['count', name]} title={name === 'jobs' ? `${num(counts[name])} ${t('underway')}` : undefined}>{num(counts[name])}</span>{/if}
         </a>
       {/each}
       {#if j}
-        <a class="job" href={link('jobs')}>
-          <span class="small">{t('job_' + j.kind)} · {j.label}</span>
-          <progress max={j.counts.total} value={j.counts.ok + j.counts.skipped + j.counts.errors}></progress>
+        <a class="job" href={link('jobs')} title="{t('job_' + j.kind)} · {j.label}">
+          <progress aria-label="{t('job_' + j.kind)} · {j.label}" max={j.counts.total} value={j.counts.ok + j.counts.skipped + j.counts.errors}></progress>
         </a>
       {/if}
-      {#if live.version}<p class="version muted small">{t('version')} {live.version}</p>{/if}
+      {#if live.version}<p class="version muted" title="{t('version')} {live.version}">{live.version}</p>{/if}
     </nav>
     <main><Page /></main>
   </div>
 {/if}
 
 <style>
-  .shell { display: grid; grid-template-columns: 200px minmax(0, 1fr); min-height: 100vh; }
+  .shell { display: grid; grid-template-columns: 64px minmax(0, 1fr); min-height: 100vh; }
   .shell > nav {
-    position: sticky; top: 0; height: 100vh; padding: 16px 12px; display: flex; flex-direction: column; gap: 4px;
+    position: sticky; top: 0; height: 100vh; padding: 14px 8px; display: flex; flex-direction: column; gap: 4px;
     background: var(--panel); border-right: 1px solid var(--line);
   }
   nav a {
-    display: flex; align-items: center; gap: 11px; min-height: 42px; padding: 0 12px; border-radius: 6px;
+    position: relative; display: flex; align-items: center; justify-content: center; min-height: 46px; border-radius: 6px;
     color: var(--text); font-weight: 500; text-decoration: none;
   }
   nav a:hover { background: var(--raised); }
   nav a[aria-current] { background: var(--accent); color: var(--on-accent); font-weight: 700; }
-  nav .brand { gap: 10px; padding: 2px 8px 16px; font-size: 16px; font-weight: 700; background: none; }
-  .count { padding: 0 7px; border-radius: 10px; background: var(--raised); color: var(--text); font-size: 12px; }
-  .count.jobs { background: var(--accent); color: var(--on-accent); font-weight: 700; }
+  nav .brand { min-height: 0; padding-bottom: 14px; background: none; }
+  .sign { display: flex; }
+  /* Only the icons are seen: the names are for the pointer and for screen readers. */
+  :global(:root:not(.phone)) .label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .count { position: absolute; top: 1px; right: -4px; padding: 0 6px; border-radius: 10px; background: var(--raised); color: var(--text); font-size: 11px; font-weight: 700; }
+  .count.jobs { background: var(--accent); color: var(--on-accent); }
   nav a[aria-current] .count.jobs { background: var(--on-accent); color: var(--accent); }
   .count.health { background: var(--error); color: var(--on-error); }
-  nav .job { margin-top: auto; flex-direction: column; align-items: stretch; gap: 6px; padding: 10px 12px; background: var(--raised); }
-  .job span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .version { margin: auto 0 0; padding: 6px 12px 0; }
+  nav .job { margin-top: auto; min-height: 28px; padding: 0 8px; background: var(--raised); }
+  .version { margin: auto 0 0; padding-top: 6px; font-size: 11px; text-align: center; overflow-wrap: anywhere; }
   .job + .version { margin-top: 0; }
   progress { width: 100%; height: 6px; }
   main { min-width: 0; display: flex; flex-direction: column; }
@@ -110,12 +111,11 @@
     padding: 6px 4px env(safe-area-inset-bottom); border-right: 0; border-top: 1px solid var(--line);
   }
   :global(.phone:has(.actions)) .shell > nav { visibility: hidden; }
-  :global(.phone) nav a { position: relative; flex: 1; flex-direction: column; justify-content: center; gap: 3px; min-height: 0; padding: 0; font-size: 12px; background: none; color: var(--muted); }
+  :global(.phone) nav a { flex: 1; flex-direction: column; justify-content: center; gap: 3px; min-height: 0; padding: 0; font-size: 12px; background: none; color: var(--muted); }
   :global(.phone) nav a[aria-current] { color: var(--text); }
   :global(.phone) .sign { padding: 4px 18px; border-radius: 16px; }
   :global(.phone) nav a[aria-current] .sign { background: var(--accent); color: var(--on-accent); }
-  :global(.phone) .label { flex: none; }
-  :global(.phone) .count { position: absolute; top: 0; left: calc(50% + 8px); font-weight: 700; }
+  :global(.phone) .count { top: 0; right: auto; left: calc(50% + 8px); padding: 0 7px; font-size: 12px; }
   :global(.phone) nav a[aria-current] .count.jobs { box-shadow: 0 0 0 1px var(--accent); }
   :global(.phone) nav :is(.brand, .job, .version), :global(.phone) .version { display: none; }
 </style>

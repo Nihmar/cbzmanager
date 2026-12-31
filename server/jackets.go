@@ -50,10 +50,14 @@ func (a *App) gradeAll(n int, which func(i int) (p string, page int)) []image.Im
 		slots <- struct{}{}
 		wg.Go(func() {
 			defer func() { <-slots }()
-			p, page := which(i)
-			if jpg, err := a.Thumb(p, page); err == nil {
-				out[i], _ = jpeg.Decode(bytes.NewReader(jpg))
-			}
+			safely(func() error {
+				p, page := which(i)
+				jpg, err := a.Thumb(p, page)
+				if err == nil {
+					out[i], _ = jpeg.Decode(bytes.NewReader(jpg))
+				}
+				return err
+			})
 		})
 	}
 	wg.Wait()

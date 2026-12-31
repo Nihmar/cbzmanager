@@ -48,6 +48,14 @@ func TestPanels(t *testing.T) {
 	}
 }
 
+// Nobody else recovers in its goroutines: the server would stop.
+func TestGradeAllSurvivesAPanic(t *testing.T) {
+	a := testApp(t, t.TempDir())
+	if out := a.gradeAll(2, func(int) (string, int) { panic("a picture nobody expected") }); len(out) != 2 || out[0] != nil {
+		t.Errorf("%v", out)
+	}
+}
+
 func TestJackets(t *testing.T) {
 	root := t.TempDir()
 	a := testApp(t, root)

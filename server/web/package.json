@@ -8,6 +8,7 @@
     "test": "node --test"
   },
   "devDependencies": {
+    "@fontsource/dela-gothic-one": "^6.0.1",
     "@fontsource/zen-kaku-gothic-new": "^6.0.1",
     "@sveltejs/vite-plugin-svelte": "^7.4.0",
     "svelte": "^5.63.1",

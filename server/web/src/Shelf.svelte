@@ -44,6 +44,7 @@
     {#if b.path}
       <a class="button primary" href={link('read', { path: b.path })}><Icon name="play" /> {t('read')}</a>
       <a class="button" href={link('archive', { path: b.path })}><Icon name="edit" /> {t('seePages')}</a>
+      <a class="button" href={link('covers', { path: s.path })}><Icon name="img" /> {t('covers')}</a>
     {/if}
     <a class="button" href={link('folder', { path: s.path })}><Icon name="folder" /> {t('openSeries')}</a>
   </div>

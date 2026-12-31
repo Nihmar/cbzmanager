@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { colours, drawCover, plain, styles, titleLines } from '../src/cover.js'
 import { clean, ready, same, samples, steps } from '../src/recipe.js'
 
 test('recipes', () => {
@@ -22,4 +23,31 @@ test('sample pages', () => {
   assert.ok(samples(files(2)).length === 1)
   assert.deepEqual(samples(files(1, 0)), [])
   assert.deepEqual(samples([]), [])
+})
+test('titles on a cover', () => {
+  assert.deepEqual(titleLines('Slam Dunk'), ['SLAM DUNK'])
+  assert.deepEqual(titleLines('My Neighbor Seki'), ['MY NEIGHBOR', 'SEKI'])
+  assert.deepEqual(titleLines('Bakuman'), ['BAKUMAN'])
+  const long = titleLines("I'm Now the Princess of Spring in Another World and So On")
+  assert.equal(long.length, 3)
+  assert.equal(long.join(' '), "I'M NOW THE PRINCESS OF SPRING IN ANOTHER WORLD AND SO ON")
+})
+test('covers stay on the page', () => {
+  for (const style of styles) for (const number of [1, 107]) {
+    let size = 0
+    const drawn = []
+    const c = {
+      set font(f) { size = parseFloat(f) }, measureText: (s) => ({ width: s.length * size * 0.7 }),
+      save() {}, restore() {}, fillRect() {}, strokeText() {}, drawImage: (...a) => drawn.push(a),
+      textAlign: 'left',
+      fillText(s, x, y) {
+        const w = s.length * size * 0.7
+        const from = this.textAlign === 'right' ? x - w : this.textAlign === 'center' ? x - w / 2 : x
+        assert.ok(from >= -0.01 && from + w <= 1000.01 && y > 0 && y <= 1500, `${style} ${number}: ${s} from ${from} to ${from + w}`)
+      },
+    }
+    drawCover(c, 'page', { ...plain, title: 'The Extraordinarily Unpronounceable Adventures', number, style }, 1000, 1500)
+    assert.deepEqual(drawn, [['page', 0, 0, 1000, 1500]])
+  }
+  assert.ok(colours[plain.colour] && styles.includes(plain.style))
 })

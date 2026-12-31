@@ -7,7 +7,7 @@
   import Picture from './Picture.svelte'
   import Row from './Row.svelte'
   import { Selection } from './selection.svelte.js'
-  import { freeName, isChanged, parted, placed, rowOf, toSave, without } from './table.js'
+  import { freeName, isChanged, pack, parted, placed, rowOf, toSave, unpack, without } from './table.js'
 
   let path = $derived(app.route.path)
   let name = $derived(base(path))
@@ -35,7 +35,7 @@
       if (p !== path || busy) return
       folder = f
       error = ''
-      if (draft.state) { rows = draft.state.rows; history = draft.state.history }
+      if (draft.state) { rows = unpack(draft.state.rows); history = draft.state.history.map(unpack) }
       const names = new Set([...rows.map((r) => r.name), ...wanted])
       wanted = [] // once: they may leave the table
       if (history.length) { stale = !fits(rows); add([...names]); return }
@@ -58,7 +58,7 @@
     clearTimeout(waiting)
     const p = path
     const state = { rows, history }
-    waiting = setTimeout(() => attempt(() => (state.history.length ? api('PUT', 'edit', { path: p }, { etag: '', state }) : api('DELETE', 'edit', { path: p }))), 300)
+    waiting = setTimeout(() => attempt(() => (state.history.length ? api('PUT', 'edit', { path: p }, { etag: '', state: { rows: pack(state.rows), history: state.history.map(pack) } }) : api('DELETE', 'edit', { path: p }))), 300)
   }
   function change(list) {
     if (JSON.stringify(toSave(list)) === JSON.stringify(toSave(rows))) return

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { freeName, isChanged, parted, placed, rowOf, toSave, without } from '../src/table.js'
+import { freeName, isChanged, pack, parted, placed, rowOf, toSave, unpack, without } from '../src/table.js'
 
 const start = () => ['A', 'B'].map((name) => rowOf({ name, etag: 'e', pages: 3 }))
 const text = (rows) => rows.map((r) => `${r.name}:${r.pages.map((p) => p.file + p.n).join(' ')}`).join(' | ')
@@ -28,6 +28,13 @@ test('only what changed is saved', () => {
   assert.deepEqual(toSave(parted(rows, 'A/2', 'N')).map((r) => r.name), ['A', 'N'])
   const back = placed(placed(rows, ids('A2'), 'B', 'B/0'), ids('A2'), 'A')
   assert.deepEqual(toSave(back), [])
+})
+test('a draft is small and comes back the same', () => {
+  const rows = placed(parted(start(), 'A/1', 'N'), ids('B1'), 'A', 'A/0')
+  assert.deepEqual(unpack(JSON.parse(JSON.stringify(pack(rows)))), rows)
+  assert.deepEqual(pack(rows)[0].pages, [['B', 1, 1], ['A', 0, 0]])
+  const many = Array.from({ length: 40 }, (_, i) => rowOf({ name: `A long title of a series V0${i}.cbz`, etag: '18c3f2a1b2c3d4e5-51318004', pages: 250 }))
+  assert.ok(JSON.stringify(Array(30).fill(pack(many))).length < 2 ** 20)
 })
 test('names for a new archive', () => {
   assert.equal(freeName('S - 0005.cbz', ['S - 0005.cbz']), 'S - 0005_2.cbz')

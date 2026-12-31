@@ -3,6 +3,18 @@
 
 export const rowOf = (f) => ({ name: f.name, etag: f.etag, count: f.pages, pages: Array.from({ length: f.pages }, (_, n) => ({ id: `${f.name}/${n}`, file: f.name, n })) })
 
+// A draft holds many tables: runs [file, from, to] keep it small.
+export const pack = (rows) => rows.map((r) => {
+  const runs = []
+  for (const { file, n } of r.pages) {
+    const last = runs.at(-1)
+    if (last?.[0] === file && last[2] === n - 1) last[2] = n
+    else runs.push([file, n, n])
+  }
+  return { ...r, pages: runs }
+})
+export const unpack = (rows) => rows.map((r) => ({ ...r, pages: r.pages.flatMap(([file, from, to]) => Array.from({ length: to - from + 1 }, (_, i) => ({ id: `${file}/${from + i}`, file, n: from + i }))) }))
+
 export const isChanged = (r) => !r.etag || r.pages.length !== r.count || r.pages.some((p, i) => p.file !== r.name || p.n !== i)
 
 // placed puts the pages in ids, in the order they are on the table, into the row

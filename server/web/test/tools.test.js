@@ -3,6 +3,7 @@ import test from 'node:test'
 import { isPicked, keyOf, toCut } from '../src/alike.js'
 import { colours, drawCover, plain, styles, titleLines } from '../src/cover.js'
 import { clean, ready, same, samples, steps } from '../src/recipe.js'
+import { better, chosen, outcome } from '../src/versus.js'
 
 test('recipes', () => {
   assert.deepEqual(clean({ name: 'x', first: 0, crop: 8, yellow: false, other: 3 }), { crop: 8 })
@@ -24,6 +25,23 @@ test('sample pages', () => {
   assert.ok(samples(files(2)).length === 1)
   assert.deepEqual(samples(files(1, 0)), [])
   assert.deepEqual(samples([]), [])
+})
+test('the better of two', () => {
+  const v = (pages, width, size = 1) => ({ pages, width, size, etag: `e${pages}-${width}` })
+  assert.equal(better({ a: v(20, 800), b: v(21, 400) }), 'B')
+  assert.equal(better({ a: v(20, 800), b: v(20, 1600) }), 'B')
+  assert.equal(better({ a: v(20, 800), b: v(20, 800, 9) }), 'A')
+  assert.equal(better({ a: v(20, 800), b: v(19, 1600) }), 'A')
+  assert.equal(better({ a: v(20, 800) }), 'A')
+  assert.equal(better({ b: v(1, 1) }), 'B')
+  assert.equal(better({ a: v(0, 0), b: v(0, 0) }), 'A')
+
+  const pairs = [{ key: '1', a: v(20, 800, 10), b: v(18, 900, 20) }, { key: '2', a: v(20, 800, 10), b: v(21, 900, 20) }, { key: '3', b: v(5, 5, 7) }, { key: '4', a: v(3, 3, 3) }]
+  assert.deepEqual(outcome(pairs, {}), { a: 3, b: 0, size: 23, lost: 1, picks: {} })
+  const all = outcome(pairs, { 1: 'B', 2: 'B', 3: 'B', 4: 'B' })
+  assert.deepEqual([all.a, all.b, all.size, all.lost], [1, 3, 50, 2])
+  assert.deepEqual(all.picks, { 1: { etag: 'e18-900', old: 'e20-800' }, 2: { etag: 'e21-900', old: 'e20-800' }, 3: { etag: 'e5-5', old: '' } })
+  assert.equal(chosen(pairs[3], { 4: 'B' }), 'A') // there is none
 })
 test('pages like the samples', () => {
   const found = { files: [{ path: 'a', etag: '1', pages: 9 }, { path: 'b', etag: '2', pages: 1 }] }

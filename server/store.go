@@ -104,6 +104,7 @@ type App struct {
 	release func() // gives up the lock on the data folder
 	web     *internet
 	locks   sync.Map // path -> *sync.Mutex
+	widths  sync.Map // path and etag -> width of its pages, see version
 	running map[int64]*live
 	wake    map[string]chan struct{} // one per lane
 }

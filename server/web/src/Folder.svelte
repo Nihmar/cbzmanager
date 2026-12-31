@@ -112,6 +112,7 @@
       ['shelf', 'lib', 'shelfSub', {}, folder?.inLibrary && files.some((f) => f.kind === 'volume')],
       ['alike', 'search', 'alikeSub', {}, folder?.inLibrary && cbz.length],
       ['copies', 'file', 'copiesSub', {}, folder?.inLibrary && cbz.length],
+      ['versus', 'merge', 'versusSub', {}, true],
     ].filter(([, , , , fits]) => fits).map(([name, icon, hint, params]) => ({ label: name, icon, hint: t(hint), run: () => go(name, { path, ...params }) }))
   })
   let next = $derived(resumeAt(files))

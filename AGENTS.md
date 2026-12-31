@@ -63,6 +63,7 @@ first start and printed once. For UI work run `npm run dev` next to the server.
 | `health.go` | What the index says needs attention, missing numbers, possible copies |
 | `copies.go` | Pages that are more than once in a series: the search, what to delete from each file |
 | `alike.go` | Pages that look like the chosen samples: a small sign of every page, the comparison |
+| `versus.go` | Two copies of a series: files paired by number, the better ones taken from the other |
 | `rename.go` | Standard names for the files of a folder, chapters named as volumes: preview, job, undo |
 | `ops.go` | Validate, WebP, CBR to CBZ, ComicInfo removal, page deletion |
 | `night.go` | Unattended analysis: files never checked, covers for merges |
@@ -71,7 +72,7 @@ first start and printed once. For UI work run `npm run dev` next to the server.
 | `web.go` | HTTP API and the embedded UI |
 | `web/src/` | Svelte UI; every string goes through `i18n.svelte.js` (English and Italian) |
 | `web/src/pages.js`, `metadata.js`, `colours.js`, `spread.js`, `bulk.js`, `copies.js`, `selection.svelte.js` | Logic without a browser, tested by `web/test/` |
-| `web/src/table.js`, `recipe.js`, `shelf.js`, `map.js`, `cover.js`, `alike.js` | The same, one for each page of the tools |
+| `web/src/table.js`, `recipe.js`, `shelf.js`, `map.js`, `cover.js`, `alike.js`, `versus.js` | The same, one for each page of the tools |
 | `web/src/Sheet.svelte`, `More.svelte`, `back.js` | Only on a phone: panels from the bottom, what is not in its menu, the back gesture |
 | `web/src/near.js`, `Row.svelte` | Rows of a long list, filled when they come near the screen |
 | `testdata/pages.json` | Page lists such as "1, 7-10, last 2": one table for the server's and the interface's tests |
@@ -181,6 +182,9 @@ Decisions:
 - **Similar pages are found from `signs`**, a few bytes for each page computed by
   a job and dropped with the file. They only suggest: the deletion is that of the
   repeated pages, with the etag of every file.
+- **Of two versions the library's folder keeps its names** (`pick`): the file
+  taken is copied over, the old one goes to the trash, and the other folder is
+  touched only when asked.
 - **One place decides what a phone is** (`phone` in `app.svelte.js`), and App
   marks the page with the class `phone`: styles say `:global(.phone)`, never a
   media query of their own. The same pages serve both; a phone shows `Menu` as a

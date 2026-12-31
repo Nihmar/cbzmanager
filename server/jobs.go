@@ -60,7 +60,8 @@ type Params struct {
 
 	Merge *MergePlan `json:"merge,omitempty"`
 
-	Recipe *Recipe `json:"recipe,omitempty"`
+	Recipe *Recipe         `json:"recipe,omitempty"`
+	Picks  map[string]Pick `json:"picks,omitempty"` // for each file of a copy, the one that takes its place
 }
 
 // Result is what an operation did to one file. Note is a code.
@@ -163,6 +164,7 @@ func init() { // the functions refer back to the map
 		"merge":     {run: mergeVolume, files: 4, after: afterMerge},
 		"covers":    {run: findCovers, files: 2},
 		"signs":     {run: readSigns, accepts: isCBZ, files: 2, after: afterCopies},
+		"pick":      {run: pickVersion, files: 2},
 		"copies":    {run: lookCopies, files: 2, after: afterCopies},
 	}
 }
@@ -800,7 +802,7 @@ func (a *App) status() (any, error) {
 		return nil, err
 	}
 	for _, j := range slices.Concat(active, recent) {
-		j.Params.Names, j.Params.Merge, j.Params.Cuts = nil, nil, nil // hundreds of files, twice a second
+		j.Params.Names, j.Params.Merge, j.Params.Cuts, j.Params.Picks = nil, nil, nil, nil // hundreds of files, twice a second
 	}
 	var bad, trash int
 	err = a.db.QueryRow(`SELECT (SELECT COUNT(*) FROM info WHERE problems <> '[]' AND path IN (SELECT path FROM files)),

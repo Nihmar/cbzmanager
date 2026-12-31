@@ -682,6 +682,7 @@ func newHandler(app *App, a *Auth) http.Handler {
 	app.recipeRoutes(api)
 	app.jacketRoutes(api)
 	app.alikeRoutes(api)
+	app.versusRoutes(api)
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {

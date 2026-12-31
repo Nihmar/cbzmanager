@@ -334,6 +334,50 @@ func (a *App) Series() ([]Series, error) {
 	return out, rows.Err()
 }
 
+// Shelf is a series that has volumes, as they stand one beside the other.
+type Shelf struct {
+	Name    string      `json:"name"`
+	Path    string      `json:"path"`
+	LTR     bool        `json:"ltr"`
+	Volumes []ShelfBook `json:"volumes"`
+}
+
+type ShelfBook struct {
+	Number int    `json:"number"`
+	Path   string `json:"path"`
+	Etag   string `json:"etag"`
+	Pages  int    `json:"pages"` // 0: nobody looked into it yet
+}
+
+// shelves lists the volumes of every series, or of the one asked for.
+func (a *App) shelves(series string) ([]Shelf, error) {
+	rows, err := a.db.Query(`SELECT files.series, number, files.path, mtime, size, ifnull(pages, 0),
+			ifnull(CASE chosen WHEN '' THEN found ELSE chosen END, '') = 'ltr'
+		FROM files LEFT JOIN info ON info.path = files.path LEFT JOIN directions d ON d.series = files.series
+		WHERE kind = 'volume' AND ?1 IN ('', files.series) ORDER BY files.series, number, files.path`, series)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Shelf{}
+	for rows.Next() {
+		var s Shelf
+		var b ShelfBook
+		var mtime, size int64
+		if err := rows.Scan(&s.Path, &b.Number, &b.Path, &mtime, &size, &b.Pages, &s.LTR); err != nil {
+			return nil, err
+		}
+		b.Etag = makeEtag(mtime, size)
+		if len(out) == 0 || out[len(out)-1].Path != s.Path {
+			s.Name = filepath.Base(s.Path)
+			out = append(out, s)
+		}
+		last := &out[len(out)-1]
+		last.Volumes = append(last.Volumes, b)
+	}
+	return out, rows.Err()
+}
+
 // coverFile picks the archive whose first page stands for a series: the first
 // volume, else the first chapter, else the first name.
 func (a *App) coverFile(series string) (path string, err error) {

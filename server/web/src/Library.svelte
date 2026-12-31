@@ -139,6 +139,7 @@
 
 <Header {title} bare={phone.current && searching} sub={!phone.current && data && `${data.libraries.join(' · ')} · ${num(data.series.length)} ${t('series')} · ${num(totals.files)} ${t('archives')} · ${size(totals.size)}`}>
   {@render box()}
+  <a class="button" href={link('shelf')} title={t('shelfSub')}><Icon name="lib" /> {t('shelf')}</a>
   <button onclick={rescan} disabled={!data || data.scanning}><Icon name="rev" /> {t(data?.scanning ? 'scanning' : 'rescan')}</button>
   {#snippet compact()}
     {#if searching}{@render box()}{/if}

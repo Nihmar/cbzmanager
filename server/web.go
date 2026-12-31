@@ -140,6 +140,7 @@ func (a *App) routes(api *http.ServeMux, auth *Auth) {
 		out["series"], err = a.Series()
 		return out, err
 	}))
+	api.HandleFunc("GET /api/shelf", reply(func(r *http.Request) (any, error) { return a.shelves(r.URL.Query().Get("path")) }))
 	api.HandleFunc("POST /api/scan", func(w http.ResponseWriter, r *http.Request) {
 		go a.scanAndLog()
 		w.WriteHeader(http.StatusAccepted)

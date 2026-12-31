@@ -31,6 +31,7 @@ this repository.
   one to another, divide one in two, and save everything together.
 - **Recipes**: borders cut, deeper blacks, yellowing removed, double pages
   divided, large pages reduced; set on one page, checked on a few, applied to all.
+- **Shelf**: the volumes as spines, as thick as their pages, with the gaps to fill.
 - **Background work**: a queue that survives restarts, and night analysis that
   only reads and suggests.
 - **Folders**: rename a whole series or move it to the trash, from the library or

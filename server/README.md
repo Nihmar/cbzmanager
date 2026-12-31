@@ -18,7 +18,7 @@ this repository.
 - **Operations**: validate, WebP, CBR to CBZ, `ComicInfo.xml`, page deletion,
   chapters into volumes (fixed number, own sequence, or covers recognised),
   also for many series from one page.
-- **Health**: damaged files, missing numbers, possible copies, old backups.
+- **Health**: damaged files with what happened and what to do, missing numbers, possible copies, old backups.
 - **File names**: a whole folder renamed to `Series V001`, `Series - 0001` or
   `Series - 0001 - Title`, after a preview; the old names can be given back.
 - **Page editor**: order, size, colours, cuts, images from the computer

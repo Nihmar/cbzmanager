@@ -3,7 +3,7 @@
   import { api, app, attempt, base, go, link, live, phone, toast } from './app.svelte.js'
   import Header from './Header.svelte'
   import Icon from './Icon.svelte'
-  import { count, duration, errorText, i18n, num, problemText, size, t, when } from './i18n.svelte.js'
+  import { count, duration, errorText, i18n, num, problemHelp, problemsText, problemText, size, t, when } from './i18n.svelte.js'
   import Menu from './Menu.svelte'
 
   let data = $state.raw(null)
@@ -102,7 +102,8 @@
           {#each rows as i (i.path)}
             <tr>
               <td class="name"><a href={j.kind === 'covers' ? link('merge', { path: i.path }) : link('read', { path: i.output || i.path, n: Math.max(0, (i.problems?.[0]?.page ?? 1) - 1) })}>{base(i.output || i.path)}</a></td>
-              <td><span class={{ ok: i.state === 'ok', error: i.state === 'error', muted: i.state === 'skipped' || !i.state }}>{t('item_' + i.state)}</span> <span class="muted small">{note(i)}</span></td>
+              <td><span class={{ ok: i.state === 'ok', error: i.state === 'error', muted: i.state === 'skipped' || !i.state }}>{t('item_' + i.state)}</span> <span class="muted small">{i.problems?.length ? problemsText(i.problems) : note(i)}</span>
+                {#each problemHelp(i.problems ?? []) as h (h)}<div class="muted small why">{h}</div>{/each}</td>
               {#if sizes}{#if phone.current}{#if i.before}<td class="muted small">{size(i.before)}{i.state === 'ok' ? ` → ${size(i.after)}` : ''}</td>{/if}
                 {:else}<td class="num">{i.before ? size(i.before) : ''}</td><td class="num">{i.state === 'ok' ? size(i.after) : ''}</td>
                 <td class="num">{i.state === 'ok' && i.before ? (1 - i.after / i.before).toLocaleString(i18n.lang, { style: 'percent' }) : ''}</td>{/if}{/if}
@@ -124,6 +125,7 @@
   .scroll { overflow-x: auto; }
   .name { overflow-wrap: anywhere; min-width: 180px; }
   .name a { color: var(--text); }
+  .why { max-width: 70ch; margin-top: 4px; }
   :global(.phone) .stats { gap: 8px 28px; }
   :global(.phone) .row.wrap { display: block; }
 </style>

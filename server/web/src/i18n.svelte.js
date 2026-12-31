@@ -85,6 +85,8 @@ export const words = {
   waitingNight: ['waits for the night hours', 'aspetta le ore notturne'], job_validate: ['Validation', 'Validazione'], job_webp: ['WebP conversion', 'Conversione WebP'], job_cbr: ['CBR to CBZ', 'Da CBR a CBZ'],
   version: ['Version', 'Versione'], job_rename: ['File renaming', 'Rinomina file'], renameAll: ['Rename files', 'Rinomina file'], seriesName: ['Name of the series', 'Nome della serie'],
   keepTitles: ['Keep the titles', 'Mantieni i titoli'], keepTitlesHint: ['Without them the files can be merged into volumes, but the titles are lost', 'Senza, i file si possono unire in volumi, ma i titoli si perdono'],
+  toVolumes: ['Turn into volumes', 'Converti in volumi'], toVolumesHint: ['When every file is a whole volume already', 'Quando ogni file è già un volume intero'],
+  toVolumesText: ['For files that are whole volumes but are named as chapters: only the name changes, chapter 0001 becomes volume V001.', 'Per i file che sono già volumi interi ma hanno il nome di un capitolo: cambia solo il nome, il capitolo 0001 diventa il volume V001.'],
   newNames: ['New names', 'Nomi nuovi'], namesSame: ['Named well already', 'Già a posto'], namesUnknown: ['Not understood, left as they are', 'Non riconosciuti, restano così'],
   namesConflict: ['Left as they are: the new name is taken', 'Restano così: il nome nuovo è già usato'], was: ['was', 'era'], undoNames: ['Give the old names back', 'Ripristina i nomi di prima'],
   job_comicinfo: ['ComicInfo removal', 'Rimozione ComicInfo'], job_delete: ['Page deletion', 'Eliminazione pagine'], job_merge: ['Merge into volumes', 'Unione in volumi'],

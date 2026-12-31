@@ -10,11 +10,12 @@ import (
 func TestPlanNames(t *testing.T) {
 	type names map[string]string // old name: new name, or the note
 	for title, c := range map[string]struct {
-		series string
-		drop   bool
-		want   names
+		series  string
+		drop    bool
+		volumes bool
+		want    names
 	}{
-		"chapters and volumes": {"", false, names{
+		"chapters and volumes": {"", false, false, names{
 			"Akira - 1.cbz": "Akira - 0001.cbz", "Akira - 010.5.cbz": "Akira - 0010_5.cbz", "Akira - 0011_15.cbz": "same",
 			"Akira - Ch. 12.cbz": "Akira - 0012.cbz", "Akira - Episode 13.CBR": "Akira - 0013.CBR", "Akira - 0014_.cbz": "Akira - 0014.cbz",
 			"Akira - 0015-0015.cbz": "Akira - 0015.cbz", "Akira - 00016.cbz": "Akira - 0016.cbz", "Akira - 12345.cbz": "same",
@@ -22,14 +23,20 @@ func TestPlanNames(t *testing.T) {
 			"Akira - SP1.cbz": "Akira - SP01.cbz", "Akira - Special 2.cbz": "Akira - SP02.cbz", "Akira - 0.cbz": "Akira - 0000.cbz",
 			"Akira - Prologue.cbz": "same", "Akira - .cbz": "unknown", "Akira.cbz": "unknown", "Akira - 0001_OLD.cbz": "unknown", "Other - TPB.cbz": "unknown",
 		}},
-		"titles": {"", false, names{
+		"titles": {"", false, false, names{
 			"Tex 003 - Fuorilegge.cbz": "Akira - 0003 - Fuorilegge.cbz", "Tex 110 - 1880.cbz": "Akira - 0110 - 1880.cbz",
 			"Dylan - 0254 Vite in gioco.cbz": "Akira - 0254 - Vite in gioco.cbz", "Me - 0001-EPISODE0001.cbz": "Akira - 0001 - EPISODE0001.cbz",
 		}},
-		"no titles": {" Tex ", true, names{
+		"no titles": {" Tex ", true, false, names{
 			"Tex 003 - Fuorilegge.cbz": "Tex - 0003.cbz", "Tex 016 - Il fuoco!.cbz": "Tex - 0016.cbz", "Tex - 0017.cbz": "same",
 		}},
-		"names taken": {"", false, names{
+		"chapters that are volumes": {"", false, true, names{
+			"Akira - 0001.cbz": "Akira V001.cbz", "Akira - Ch. 2.cbr": "Akira V002.cbr", "Akira - 1003.cbz": "Akira V1003.cbz", "Akira - 0.cbz": "Akira V000.cbz",
+			"Tex 004 - Fuorilegge.cbz": "Akira V004.cbz", "Tex 005 - 1880.cbz": "Akira V005.cbz", "Me - 0006 Vite in gioco.cbz": "Akira V006.cbz",
+			"Akira V007.cbz": "same", "Akira - 7.cbz": "conflict", "Akira - 0008.cbz": "conflict", "Akira - 08.cbz": "conflict",
+			"Akira - 0010_5.cbz": "unknown", "Akira - 0092_0001.cbz": "unknown", "Akira - SP01.cbz": "unknown", "Akira - Prologue.cbz": "unknown", "Akira - 0009_OLD.cbz": "unknown",
+		}},
+		"names taken": {"", false, false, names{
 			"A - 0001.cbz": "conflict", "B - 0001.cbz": "conflict", "C - 2.cbz": "conflict", "akira - 0002.cbz": "conflict", "akira - 0003.cbz": "Akira - 0003.cbz",
 		}},
 	} {
@@ -39,7 +46,7 @@ func TestPlanNames(t *testing.T) {
 			files = append(files, filepath.Join(dir, old))
 			writeCBZ(t, files[len(files)-1], nil)
 		}
-		plan, err := planNames(files, c.series, !c.drop)
+		plan, err := planNames(files, Params{Series: c.series, Titles: !c.drop, Volumes: c.volumes})
 		if err != nil {
 			t.Fatal(title, err)
 		}
@@ -52,11 +59,11 @@ func TestPlanNames(t *testing.T) {
 				t.Errorf("%s: %s: got %q, want %q", title, old, got, c.want[old])
 			}
 		}
-		if _, err := planNames(files, "a/b", true); !errors.Is(err, userError("badname")) {
+		if _, err := planNames(files, Params{Series: "a/b"}); !errors.Is(err, userError("badname")) {
 			t.Errorf("a series cannot name a folder: %v", err)
 		}
 	}
-	if _, err := planNames(nil, "", true); !errors.Is(err, userError("nofiles")) {
+	if _, err := planNames(nil, Params{}); !errors.Is(err, userError("nofiles")) {
 		t.Error(err)
 	}
 }
@@ -121,5 +128,41 @@ func TestRenameFolderAndBack(t *testing.T) {
 	}
 	if err := a.control(99, "undo"); err == nil {
 		t.Error("there is no such job")
+	}
+}
+
+// Only the chosen chapters become volumes, the index knows at once, and it can
+// be undone.
+func TestChaptersToVolumes(t *testing.T) {
+	root := t.TempDir()
+	a := testApp(t, root)
+	defer startLanes(t, a)()
+	dir := filepath.Join(root, "Akira")
+	old := []string{"Akira - 0001.cbz", "Akira - 0002.cbz", "Akira - 0003.cbz"}
+	var files []string
+	for _, n := range old {
+		files = append(files, filepath.Join(dir, n))
+		writeCBZ(t, files[len(files)-1], map[string]string{"1.gif": gifPage})
+	}
+	mustScan(t, a)
+	id, err := a.addJob("rename", "", files[:2], Params{Volumes: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitJob(t, a, id)
+	if got := listing(t, dir); !slices.Equal(got, []string{"Akira - 0003.cbz", "Akira V001.cbz", "Akira V002.cbz"}) {
+		t.Errorf("%v", got)
+	}
+	var volumes int
+	a.db.QueryRow(`SELECT count(*) FROM files WHERE kind = 'volume' AND number IN (1, 2)`).Scan(&volumes)
+	if volumes != 2 {
+		t.Errorf("the index knows %d volumes", volumes)
+	}
+	if err := a.control(id, "undo"); err != nil {
+		t.Fatal(err)
+	}
+	waitJob(t, a, id+1)
+	if got := listing(t, dir); !slices.Equal(got, old) {
+		t.Errorf("%v", got)
 	}
 }

@@ -25,6 +25,8 @@
   let permanent = $state(false)
   let over = $state(-1)
   let input = $state()
+  let other = $state() // the input for the picture that takes the place of a page
+  let target = '' // that page
   const sel = new Selection()
   onDestroy(() => sel.stop())
 
@@ -135,6 +137,18 @@
     }
     if (pics.length) insertFront(pics)
   }
+  function replace() {
+    target = chosen[0].id
+    other.click()
+  }
+  async function replaceWith(file) {
+    const p = path
+    const r = await attempt(() => api('POST', 'edit/add', { path: p }, file))
+    const i = pages.findIndex((x) => x.id === target)
+    if (!r || p !== path || i < 0) return // another file was opened, or the page is gone
+    applyEdit({ [target]: [r] })
+    sel.set([pages[i].id])
+  }
   // result: page id -> the pictures that take its place
   function applyEdit(result) {
     const split = Object.values(result).some((p) => p.length > 1)
@@ -148,6 +162,7 @@
 
   let actions = $derived([
     { label: 'edit', icon: 'edit', key: '↵', disabled: !chosen.length, run: () => (editing = chosen) },
+    { label: 'replaceIt', icon: 'img', hint: t('replaceHint'), disabled: chosen.length !== 1, run: replace },
     { label: 'read', icon: 'eye', key: t('space'), disabled: chosen[0]?.n === undefined, run: () => read(chosen[0]) },
     { label: 'moveFirst', icon: 'first', line: true, run: () => moveTo(0) },
     { label: 'moveUp', icon: 'left', key: 'Alt ←', run: () => step(-1) },
@@ -172,7 +187,7 @@
     { label: 'previousFile', icon: 'left', line: true, disabled: !data.prev, run: () => go('archive', { path: data.prev }) },
     { label: 'nextFile', icon: 'right', disabled: !data.next, run: () => go('archive', { path: data.next }) },
   ] })
-  const pickedMenu = () => (menu = { title: count(sel.size, 'pageOne', 'pageMany'), items: actions.filter((a) => ['read', 'moveFirst', 'moveLast'].includes(a.label)) })
+  const pickedMenu = () => (menu = { title: count(sel.size, 'pageOne', 'pageMany'), items: actions.filter((a) => ['replaceIt', 'read', 'moveFirst', 'moveLast'].includes(a.label)) })
   const read = (p) => go('read', { path, n: p?.n ?? 0 })
   function openMenu(e, p) {
     e.preventDefault()
@@ -252,6 +267,7 @@
         {#if sel.size}<button class="icon plain" onclick={() => sel.clear()} aria-label={t('clearSelection')} title={t('clearSelection')}><Icon name="x" /></button>{/if}
         <button disabled={!sel.size} onclick={remove}><Icon name="trash" /> {t('removePages')}</button>
         <button disabled={!sel.size} onclick={() => (editing = chosen)}><Icon name="edit" /> {t(sel.size > 1 ? 'editMany' : 'edit')}</button>
+        <button disabled={sel.size !== 1} onclick={replace} title={t('replaceHint')}><Icon name="img" /> {t('replaceIt')}</button>
         <button onclick={() => input.click()}><Icon name="plus" /> {t('addFront')}</button>
         <button onclick={() => (adding = true)}><Icon name="net" /> {t('fromInternet')}</button>
         <button onclick={() => change(numbered(pages))}><Icon name="num" /> {t('renumberAll')}</button>
@@ -265,6 +281,7 @@
       </div>
     {/if}
     <input bind:this={input} type="file" accept="image/*" multiple hidden onchange={() => { addFiles([...input.files]); input.value = '' }} />
+    <input bind:this={other} type="file" accept="image/*" hidden onchange={() => { if (other.files[0]) replaceWith(other.files[0]); other.value = '' }} />
     {#if f.problems.length}
       <div class="note"><p class="error">{problemsText(f.problems)}</p>
         {#each problemHelp(f.problems) as h (h)}<p class="muted small">{h}</p>{/each}</div>

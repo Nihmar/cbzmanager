@@ -7,7 +7,7 @@
   import Picture from './Picture.svelte'
   import Row from './Row.svelte'
 
-  let samples = $state.raw([]) // { path, n }
+  let samples = $state.raw([]) // { path, n, etag }
   let found = $state.raw(null)
   let error = $state('')
   let least = $state(65)
@@ -33,7 +33,7 @@
   const setAll = (on) => (picked = { ...picked, ...Object.fromEntries(shown.map((p) => [keyOf(found, p), on])) })
   const isSample = (p) => samples.some((s) => s.path === found.files[p.file].path && s.n === p.n)
   const label = (file, n) => `${shortName(base(file), name)}, ${t('pageShort')} ${n + 1}`
-  const add = (p) => (samples = [...samples, { path: found.files[p.file].path, n: p.n }])
+  const add = (p) => (samples = [...samples, { path: found.files[p.file].path, n: p.n, etag: found.files[p.file].etag }])
   async function remove() {
     const text = `${count(cut.pages, 'page', 'pages')} ${t('from')} ${count(cut.files.length, 'archive', 'archives')}.${cut.whole ? ` ${t('nothingLeft')} ${num(cut.whole)}.` : ''} ${t('originalsToTrash')}`
     if (!(await ask({ title: 'deleteAlike', text, ok: 'removeShort', danger: true }))) return
@@ -43,7 +43,7 @@
 
 <Header title={t('alike')} sub={phone.current ? name : t('alikeSub')} crumbs={[[t('library'), link('library')], [name, link('folder', { path })]]} />
 
-{#if !samples.length}
+{#if !samples.length || found?.gone.length === samples.length}
   <div class="body col"><p>{t('alikeStart')}</p><a class="button primary start" href={link('folder', { path })}><Icon name="folder" /> {t('openSeries')}</a></div>
 {:else if error}<p class="body error" role="alert">{error}</p>
 {:else if !found}<p class="body muted">{t('loading')}</p>
@@ -76,7 +76,7 @@
     </div>
     <aside class="col">
       <h2>{t('samples')}</h2>
-      <div class="refs">{#each samples as s (s.path + s.n)}
+      <div class="refs">{#each samples.filter((_, i) => !found.gone.includes(i)) as s (s.path + s.n)}
         <figure><Picture src={url('thumb', { path: s.path, n: s.n, v: found.files.find((f) => f.path === s.path)?.etag ?? '' })} ratio="2 / 3" fit="contain" />
           <figcaption class="row small"><span class="grow muted">{label(s.path, s.n)}</span>{#if samples.length > 1}<button class="add plain" onclick={() => (samples = samples.filter((x) => x !== s))} aria-label={t('removeShort')}><Icon name="x" size={14} /></button>{/if}</figcaption></figure>
       {/each}</div>

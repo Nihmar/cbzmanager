@@ -165,7 +165,7 @@
     editing = null
   }
 
-  const findAlike = () => go('alike', { path: data.dir, samples: JSON.stringify(chosen.filter((p) => p.n !== undefined).slice(0, 20).map((p) => ({ path, n: p.n }))) })
+  const findAlike = () => go('alike', { path: data.dir, samples: JSON.stringify(chosen.filter((p) => p.n !== undefined).slice(0, 20).map((p) => ({ path, n: p.n, etag: f.etag }))) })
 
   let actions = $derived([
     { label: 'edit', icon: 'edit', key: '↵', disabled: !chosen.length, run: () => (editing = chosen) },

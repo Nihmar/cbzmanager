@@ -96,9 +96,12 @@ type AlikePage struct {
 	Blank bool `json:"blank"`
 }
 
+// Sample is a page the user chose. Once its file changed (Etag) the number may
+// be that of another page.
 type Sample struct {
 	Path string
 	N    int
+	Etag string
 }
 
 // Alike holds the pages of a series that look like one of the samples.
@@ -107,6 +110,7 @@ type Alike struct {
 	Files  []CopyFile  `json:"files"`
 	Unread []string    `json:"unread"` // files nobody looked into yet
 	Pages  []AlikePage `json:"pages"`
+	Gone   []int       `json:"gone"` // samples that are no longer there
 }
 
 func (a *App) findAlike(series string, samples []Sample) (*Alike, error) {
@@ -116,8 +120,9 @@ func (a *App) findAlike(series string, samples []Sample) (*Alike, error) {
 		return nil, err
 	}
 	defer rows.Close()
-	out := &Alike{Path: series, Files: []CopyFile{}, Unread: []string{}, Pages: []AlikePage{}}
+	out := &Alike{Path: series, Files: []CopyFile{}, Unread: []string{}, Pages: []AlikePage{}, Gone: []int{}}
 	var signs [][]byte
+	etags := map[string]string{}
 	for rows.Next() {
 		var p string
 		var mtime, size int64
@@ -126,7 +131,8 @@ func (a *App) findAlike(series string, samples []Sample) (*Alike, error) {
 		if err := rows.Scan(&p, &mtime, &size, &etag, &data); err != nil {
 			return nil, err
 		}
-		if now := makeEtag(mtime, size); etag.String != now {
+		etags[p] = makeEtag(mtime, size)
+		if etag.String != etags[p] {
 			out.Unread = append(out.Unread, p)
 			continue
 		}
@@ -138,7 +144,11 @@ func (a *App) findAlike(series string, samples []Sample) (*Alike, error) {
 	}
 	at := func(file, n int) []byte { return signs[file][n*signSize:][:signSize] }
 	var wanted [][]byte
-	for _, s := range samples {
+	for n, s := range samples {
+		if s.Etag != "" && s.Etag != etags[s.Path] {
+			out.Gone = append(out.Gone, n)
+			continue
+		}
 		i := slices.IndexFunc(out.Files, func(f CopyFile) bool { return f.Path == s.Path })
 		if i < 0 { // not read yet: it will be
 			continue

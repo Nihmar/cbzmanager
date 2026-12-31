@@ -6,7 +6,9 @@ import (
 	"image"
 	"image/color"
 	"image/draw"
+	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 )
 
@@ -53,7 +55,7 @@ func TestFindAlike(t *testing.T) {
 	c := newClient(t, a)
 	look := func() (v Alike) {
 		t.Helper()
-		js, _ := json.Marshal([]Sample{{one, 1}})
+		js, _ := json.Marshal([]Sample{{one, 1, ""}})
 		r := c.request("POST", "alike", with("path", dir), string(js))
 		if r.Code != 200 {
 			t.Fatal(r.Code, r.Body)
@@ -103,5 +105,11 @@ func TestFindAlike(t *testing.T) {
 	c.do("POST", "alike", with("path", dir), `[]`, 400)
 	runNow(t, a, "signs", Params{}, one)
 	c.do("POST", "alike", with("path", dir), fmt.Sprintf(`[{"path":%q,"n":7}]`, one), 404)
+	// The number of a page of the old file may be any page of the new one.
+	st, _ := os.Stat(one)
+	old, err := a.findAlike(dir, []Sample{{one, 7, "old"}, {one, 0, etagOf(st)}, {two, 0, "gone"}})
+	if err != nil || !slices.Equal(old.Gone, []int{0, 2}) || len(old.Pages) != 1 {
+		t.Errorf("%+v %v", old, err)
+	}
 	c.do("POST", "alike", with("path", "/"), `[]`, 403)
 }

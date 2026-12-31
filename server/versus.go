@@ -172,6 +172,11 @@ func (a *App) queuePicks(first, second string, chosen map[string]Pick, trashB bo
 	if err != nil {
 		return 0, err
 	}
+	names, err := archiveNames(first)
+	if err != nil {
+		return 0, err
+	}
+	series := mainSeries(names, first) // as its neighbours, or a merge leaves it out
 	picks, targets := map[string]Pick{}, []string{}
 	for key, c := range chosen {
 		from, target := inB[key], inA[key]
@@ -179,9 +184,9 @@ func (a *App) queuePicks(first, second string, chosen map[string]Pick, trashB bo
 			return 0, errChanged
 		}
 		if target == "" {
-			name := filepath.Base(first) + " - " + key + ".cbz"
+			name := series + " - " + key + ".cbz"
 			if k, _ := classify("x " + key + ".cbz"); k == Volume {
-				name = filepath.Base(first) + " " + key + ".cbz"
+				name = series + " " + key + ".cbz"
 			}
 			target = filepath.Join(first, name)
 		}

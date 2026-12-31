@@ -154,3 +154,31 @@ func TestPickChangedMeanwhile(t *testing.T) {
 		t.Errorf("another file was overwritten: %+v", r)
 	}
 }
+
+// The files of a folder do not always bear its name.
+func TestPickKeepsTheNameOfTheSeries(t *testing.T) {
+	a, first, second := versusFixture(t)
+	for _, n := range []string{"0001", "0002", "0004"} {
+		if err := os.Rename(filepath.Join(first, "Some Series - "+n+".cbz"), filepath.Join(first, "Some - "+n+".cbz")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	picks := map[string]Pick{}
+	for key, name := range map[string]string{"0003": "Other - 3.cbz", "V001": "Other Vol. 1.cbz"} {
+		st, err := os.Stat(filepath.Join(second, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		picks[key] = Pick{Etag: etagOf(st)}
+	}
+	id, err := a.queuePicks(first, second, picks, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitJob(t, a, id)
+	for _, name := range []string{"Some - 0003.cbz", "Some V001.cbz"} {
+		if _, err := os.Stat(filepath.Join(first, name)); err != nil {
+			t.Error(err)
+		}
+	}
+}

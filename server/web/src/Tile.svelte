@@ -2,12 +2,15 @@
   import Icon from './Icon.svelte'
   import { phone } from './app.svelte.js'
   import { t } from './i18n.svelte.js'
+  import { near } from './near.js'
   import Picture from './Picture.svelte'
 
   let { src, label, title = label, note = '', badge = '', bad = false, selected, selecting = false, ratio, fit, filter, reading, onselect, ontoggle, onopen, onmenu, ...rest } = $props()
+  let ready = $state(false) // empty until it comes near the screen
 </script>
 
-<li class={{ selecting }} {...rest}>
+<li class={{ selecting }} {...rest} {@attach near(() => (ready = true))}>
+{#if ready}
   <button
     type="button" class="tile plain" aria-pressed={selected} {title}
     onclick={(e) => ((phone.current || e.pointerType === 'touch') && !selecting ? onopen(e) : onselect(e))}
@@ -22,10 +25,12 @@
     <span class="row line"><strong>{label}</strong><span class="muted small">{note}</span></span>
   </button>
   <input type="checkbox" checked={selected} onclick={(e) => { e.stopPropagation(); ontoggle(e) }} aria-label="{t('select')} {title}" />
+{/if}
 </li>
 
 <style>
   li { position: relative; min-width: 0; content-visibility: auto; contain-intrinsic-size: auto 210px; padding: 4px; }
+  li:empty { min-height: 210px; }
   .tile { display: block; width: 100%; padding: 0; border: 0; border-radius: 3px; text-align: left; }
   .frame { display: block; border-radius: 3px; }
   .selected { outline: 3px solid var(--accent); outline-offset: 1px; }
@@ -38,6 +43,7 @@
   li:hover input, input:checked, input:focus-visible { opacity: 1; }
   @media (hover: none) { input { opacity: 1; } }
   :global(.phone) li { padding: 3px; contain-intrinsic-size: auto 200px; }
+  :global(.phone) li:empty { min-height: 200px; }
   :global(.phone) .selected { outline-width: 2px; }
   :global(.phone) .frame, :global(.phone) .frame :global(.picture) { border-radius: 6px; }
   :global(.phone) .tile { min-height: 0; border-radius: 6px; user-select: none; -webkit-touch-callout: none; }

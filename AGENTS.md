@@ -66,6 +66,7 @@ first start and printed once. For UI work run `npm run dev` next to the server.
 | `web/src/` | Svelte UI; every string goes through `i18n.svelte.js` (English and Italian) |
 | `web/src/pages.js`, `metadata.js`, `colours.js`, `spread.js`, `bulk.js`, `selection.svelte.js` | Logic without a browser, tested by `web/test/` |
 | `web/src/Sheet.svelte`, `More.svelte`, `back.js` | Only on a phone: panels from the bottom, what is not in its menu, the back gesture |
+| `web/src/near.js`, `Row.svelte` | Rows of a long list, filled when they come near the screen |
 | `testdata/pages.json` | Page lists such as "1, 7-10, last 2": one table for the server's and the interface's tests |
 
 Decisions:
@@ -152,6 +153,11 @@ Decisions:
   media query of their own. The same pages serve both; a phone shows `Menu` as a
   sheet, `compact` instead of the buttons of a header, `.actions` in place of the
   menu at the bottom, tables with the class `cards` as cards.
+- **Long lists are built as empty rows** (`near`, used by `Row` and `Tile`): a
+  thousand full ones stop a phone for over a second at every visit. A new long
+  list of pictures goes through one of the two.
+- **JSON and the interface travel compressed** (`compressed`), files, pictures and
+  live events never. What is under `/assets/` is kept by the browser for good.
 - **Sheets are dialogs** and a selection holds a `CloseWatcher`, so the back
   gesture closes them; both work over plain HTTP.
 - **EXIF rotation is applied when decoding** (`upright`), since browsers do it.

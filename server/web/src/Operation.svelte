@@ -22,13 +22,17 @@
   attempt(() => api('GET', 'settings')).then((r) => { if (r) { cpus = r.cpus; o.quality ||= r.settings.quality } })
 
   // Standard names: the server works them out, the job uses the same ones.
+  // Chapters turned into volumes are a renaming too.
+  // svelte-ignore state_referenced_locally
+  const renaming = kind === 'rename' || kind === 'volumes'
+  let naming = $derived({ series, titles: o.titles, volumes: kind === 'volumes' })
   // svelte-ignore state_referenced_locally
   let series = $state(base(files[0]?.path.slice(0, -files[0].name.length - 1) ?? ''))
   let plan = $state.raw(null)
   let planError = $state('')
   $effect(() => {
-    if (kind !== 'rename') return
-    const ask = { paths: targets.map((f) => f.path), params: { series, titles: o.titles } }
+    if (!renaming) return
+    const ask = { paths: targets.map((f) => f.path), params: naming }
     let old = false
     const timer = setTimeout(async () => {
       try {
@@ -44,7 +48,7 @@
   const noted = (note) => (plan ?? []).filter((n) => n.note === note)
 
   const cbr = (f) => /\.cbr$/i.test(f.name)
-  const fits = { validate: () => true, webp: (f) => !cbr(f), cbr, comicinfo: (f) => !cbr(f) && f.comicinfo, delete: (f) => !cbr(f), rename: () => true }
+  const fits = { validate: () => true, webp: (f) => !cbr(f), cbr, comicinfo: (f) => !cbr(f) && f.comicinfo, delete: (f) => !cbr(f), rename: () => true, volumes: (f) => f.kind !== 'volume' }
   let scope = $derived(chosen.length && !everything ? chosen : files)
   let targets = $derived(scope.filter(fits[kind]))
   let toRead = $derived(kind !== 'validate' || !o.skipChecked ? targets : targets.filter((f) => f.depth !== 'deep' && (o.deep || f.depth !== 'quick')))
@@ -54,7 +58,7 @@
   let doomedPages = $derived(doomed.reduce((n, [, p]) => n + (p?.length ?? 0), 0))
   // These two depend on what is inside the archives, which may still be unread.
   let reading = $derived(['comicinfo', 'delete'].includes(kind) && scope.some((f) => f.pending))
-  let ready = $derived(targets.length > 0 && !reading && (kind !== 'delete' || doomedPages > 0) && (kind !== 'rename' || renamed.length > 0))
+  let ready = $derived(targets.length > 0 && !reading && (kind !== 'delete' || doomedPages > 0) && (!renaming || renamed.length > 0))
 
   async function tryPage() {
     const f = targets[0]
@@ -83,9 +87,9 @@
       cbr: { overwrite: !o.skipExisting, trashSource: o.trashSource, webp: o.webp, keepInfo: o.keepInfo },
       comicinfo: { permanent: o.permanent },
       delete: { pages, keepNames: !o.renumber, permanent: o.permanent },
-      rename: { series, titles: o.titles },
+      rename: naming, volumes: naming,
     }[kind]
-    if (await startJob(kind, targets.map((f) => f.path), { ...params, cores: o.cores }, night ? 'night' : 'user')) onclose()
+    if (await startJob(renaming ? 'rename' : kind, targets.map((f) => f.path), { ...params, cores: o.cores }, night ? 'night' : 'user')) onclose()
   }
 </script>
 
@@ -152,9 +156,10 @@
       </div>
     {/if}
     {@render check('renumber', 'renumber')}
-  {:else if kind === 'rename'}
+  {:else if renaming}
+    {#if kind === 'volumes'}<p class="muted small">{t('toVolumesText')}</p>{/if}
     <label class="field">{t('seriesName')} <input bind:value={series} required spellcheck="false" /></label>
-    {@render check('titles', 'keepTitles', 'keepTitlesHint')}
+    {#if kind === 'rename'}{@render check('titles', 'keepTitles', 'keepTitlesHint')}{/if}
     {#if planError}<p class="error" role="alert">{planError}</p>
     {:else if !plan}<p class="muted">{t('loading')}</p>
     {:else}
@@ -179,12 +184,12 @@
       <label class="check"><input type="radio" bind:group={o.permanent} value={true} /> {t('forGood')}</label>
     </fieldset>
   {/if}
-  {#if kind !== 'rename'}<label class="field">{t('coresLabel')}
+  {#if !renaming}<label class="field">{t('coresLabel')}
     <select bind:value={o.cores}><option value={0}>{t('automatic')}</option>{#each [1, 2, 4, 8, 16].filter((n) => n <= cpus) as n (n)}<option value={n}>{n}</option>{/each}</select>
   </label>{/if}
   <p class="muted small">{t('backgroundHint')}</p>
   <div class="row">
-    <button class={['grow', o.permanent && kind !== 'validate' && kind !== 'cbr' ? 'danger' : 'primary']} disabled={!ready}>{t({ validate: 'start', webp: 'convert', cbr: 'convert', comicinfo: 'remove', delete: 'delete', rename: 'rename' }[kind])}</button>
+    <button class={['grow', o.permanent && kind !== 'validate' && kind !== 'cbr' ? 'danger' : 'primary']} disabled={!ready}>{t({ validate: 'start', webp: 'convert', cbr: 'convert', comicinfo: 'remove', delete: 'delete', rename: 'rename', volumes: 'convert' }[kind])}</button>
     <button type="button" onclick={onclose}>{t('cancel')}</button>
   </div>
 </form>

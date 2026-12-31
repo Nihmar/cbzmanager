@@ -53,9 +53,10 @@ type Params struct {
 	Fields   map[string]string `json:"fields,omitempty"` // of ComicInfo.xml
 	FromName bool              `json:"fromName,omitempty"`
 
-	Series string   `json:"series,omitempty"` // standard names: what they begin with
-	Titles bool     `json:"titles,omitempty"` // and whether titles stay
-	Names  []string `json:"names,omitempty"`  // one for each file
+	Series  string   `json:"series,omitempty"`  // standard names: what they begin with
+	Titles  bool     `json:"titles,omitempty"`  // and whether titles stay
+	Volumes bool     `json:"volumes,omitempty"` // chapters are whole volumes: "Series - 0001" becomes "Series V001"
+	Names   []string `json:"names,omitempty"`   // one for each file
 
 	Merge *MergePlan `json:"merge,omitempty"`
 }

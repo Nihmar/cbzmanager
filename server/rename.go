@@ -16,6 +16,7 @@ var (
 	anyVolumeRE  = regexp.MustCompile(`(?i)^.+?[ _-]+v(?:ol(?:ume)?)?[. ]*(\d+)$`)
 	anyChapterRE = regexp.MustCompile(`(?i)^(?:(?:chapter|chap|ch|capitolo|cap|episode|episodio|ep)[. ]*|#)?(\d+(?:[._]\d+)*)_?$`)
 	anySpecialRE = regexp.MustCompile(`(?i)^sp(?:ecial[ei]?)?[. ]*(\d+)$`)
+	wholeRE      = regexp.MustCompile(`^\d+$`)
 	anyTitleRE   = regexp.MustCompile(`^(\d+)(?:_? +|-)(\S.*)$`) // "0254 Vite in gioco", "0001-EPISODE0001"
 )
 
@@ -28,7 +29,8 @@ type Naming struct {
 
 // planNames gives the files, all of one folder, their standard names:
 // "Series V001", "Series - 0001", "Series - 0001 - Title" and "Series - SP01".
-func planNames(files []string, series string, titles bool) ([]Naming, error) {
+// With p.Volumes a chapter gets the name of the volume with its number.
+func planNames(files []string, p Params) ([]Naming, error) {
 	if len(files) == 0 {
 		return nil, userError("nofiles")
 	}
@@ -45,7 +47,8 @@ func planNames(files []string, series string, titles bool) ([]Naming, error) {
 			names = append(names, e.Name())
 		}
 	}
-	if series = strings.TrimSpace(series); series == "" {
+	series := strings.TrimSpace(p.Series)
+	if series == "" {
 		series = filepath.Base(dir)
 	}
 	if err := checkName(series + " V001.cbz"); err != nil {
@@ -53,18 +56,24 @@ func planNames(files []string, series string, titles bool) ([]Naming, error) {
 	}
 	numbered, main := titledFiles(names), mainSeries(names, dir)
 	out := make([]Naming, len(files))
-	for i, p := range files {
-		if filepath.Dir(p) != dir {
+	for i, f := range files {
+		if filepath.Dir(f) != dir {
 			return nil, userError("badrequest")
 		}
-		old := filepath.Base(p)
-		out[i] = Naming{Path: p, Name: old, Note: "unknown"}
+		old := filepath.Base(f)
+		out[i] = Naming{Path: f, Name: old, Note: "unknown"}
 		base := strings.TrimSuffix(old, filepath.Ext(old))
 		part := ""
 		if t, ok := numbered[old]; ok {
-			part = chapterPart(t.number, t.title, titles)
+			part = chapterPart(t.number, t.title, p.Titles && !p.Volumes)
 		} else if k, _ := classify(old); k != Backup {
-			part = standardPart(base, main, titles)
+			part = standardPart(base, main, p.Titles && !p.Volumes)
+		}
+		if number, ok := strings.CutPrefix(part, " - "); ok && p.Volumes {
+			part = "" // "0010_5" and "SP01" are no volumes
+			if wholeRE.MatchString(number) {
+				part = " V" + pad(number, 3)
+			}
 		}
 		if part == "" {
 			continue
@@ -142,13 +151,13 @@ func (a *App) previewNames(r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return planNames(files, in.Params.Series, in.Params.Titles)
+	return planNames(files, in.Params)
 }
 
 // addRename queues only the files whose names change. The names are settled
 // now: once some files are renamed, the folder no longer tells the same.
 func (a *App) addRename(files []string, p Params) (int64, error) {
-	plan, err := planNames(files, p.Series, p.Titles)
+	plan, err := planNames(files, p)
 	if err != nil {
 		return 0, err
 	}

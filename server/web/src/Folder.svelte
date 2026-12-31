@@ -95,9 +95,10 @@
     ['comicinfo', 'info', scope.some((f) => !isCbr(f))],
     ['delete', 'trash', scope.some((f) => !isCbr(f))],
     ['rename', 'edit', true],
+    ['volumes', 'lib', scope.some((f) => f.kind === 'chapter' || f.kind === 'titled')],
   ].filter(([, , fits]) => fits))
   // On a phone a short word says what an operation is, a hint the rest.
-  const hints = { validate: 'deepHint', webp: 'onlySmaller', rename: 'renameHint', cbr: 'cbrShort', delete: 'deleteHint' }
+  const hints = { validate: 'deepHint', webp: 'onlySmaller', rename: 'renameHint', volumes: 'toVolumesHint', cbr: 'cbrShort', delete: 'deleteHint' }
   const operate = (skip = []) => operations.filter(([kind]) => !skip.includes(kind))
     .map(([kind, icon], i) => ({ label: title(kind), icon, line: !i, hint: hints[kind] && t(hints[kind]), key: kind === 'validate' ? 'F8' : '', run: () => (panel = kind) }))
   let next = $derived(resumeAt(files))
@@ -112,7 +113,7 @@
     ...operate(['validate', 'webp', ...(chosen.length === 1 ? ['rename'] : [])]),
     ...marks().slice(0, 2).map((m, i) => ({ ...m, line: !i })),
   ] })
-  const title = (kind) => ({ cbr: 'cbrTitle', rename: 'renameAll' }[kind] ?? kind)
+  const title = (kind) => ({ cbr: 'cbrTitle', rename: 'renameAll', volumes: 'toVolumes' }[kind] ?? kind)
 
   const marks = () => [
     ...(chosen.some((f) => !f.reading?.done) ? [{ label: 'markRead', icon: 'check', line: true, run: () => mark('read') }] : []),

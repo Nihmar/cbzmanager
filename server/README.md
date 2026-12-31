@@ -24,6 +24,7 @@ this repository.
 - **Health**: damaged files with what happened and what to do, missing numbers, possible copies, old backups.
 - **File names**: a whole folder renamed to `Series V001`, `Series - 0001` or
   `Series - 0001 - Title`, after a preview; the old names can be given back.
+  Whole volumes named as chapters become `Series V001`, all or only the chosen ones.
 - **Page editor**: order, size, colours, cuts, pages replaced or added from the
   computer, covers from the internet (AVIF becomes WebP).
 - **Background work**: a queue that survives restarts, and night analysis that

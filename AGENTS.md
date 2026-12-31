@@ -58,7 +58,7 @@ first start and printed once. For UI work run `npm run dev` next to the server.
 | `imagesearch.go` | Image search on nine sources and downloads from public addresses only |
 | `health.go` | What the index says needs attention, missing numbers, possible copies |
 | `copies.go` | Pages that are more than once in a series: the search, what to delete from each file |
-| `rename.go` | Standard names for the files of a folder: preview, job, undo |
+| `rename.go` | Standard names for the files of a folder, chapters named as volumes: preview, job, undo |
 | `ops.go` | Validate, WebP, CBR to CBZ, ComicInfo removal, page deletion |
 | `night.go` | Unattended analysis: files never checked, covers for merges |
 | `cli.go` | The commands of the desktop app, run through the job queue |

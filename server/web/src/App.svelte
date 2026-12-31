@@ -7,7 +7,7 @@
   import Folders from './Folders.svelte'
   import Health from './Health.svelte'
   import Icon from './Icon.svelte'
-  import { i18n, num, t } from './i18n.svelte.js'
+  import { count, i18n, num, t } from './i18n.svelte.js'
   import Job from './Job.svelte'
   import Jobs from './Jobs.svelte'
   import Library from './Library.svelte'
@@ -24,7 +24,7 @@
   const all = [['library', 'lib'], ['folders', 'folder'], ['jobs', 'job'], ['health', 'heart'], ['trash', 'trash'], ['settings', 'gear']]
   // A thumb reaches four of them, the others are behind the last one.
   let nav = $derived(phone.current ? [...all.filter(([n]) => ['library', 'jobs', 'health'].includes(n)), ['more', 'menu']] : all)
-  const counts = $derived({ jobs: live.active.filter((j) => j.state !== 'paused').length, health: live.bad })
+  const counts = $derived({ jobs: live.active.filter((j) => j.state !== 'paused').length, health: live.bad, trash: live.trash })
 
   let Page = $derived(pages[app.route.name] ?? Library)
   let section = $derived(app.route.from ?? (all.some(([n]) => n === app.route.name) ? app.route.name : ({ job: 'jobs', mergeall: 'health', more: 'more' })[app.route.name] ?? 'library'))
@@ -59,7 +59,7 @@
       {#each nav as [name, icon] (name)}
         <a href={link(name)} aria-current={active === name ? 'page' : undefined} title={t(name)}>
           <span class="sign"><Icon name={icon} size={22} /></span> <span class="label">{t(name)}</span>
-          {#if counts[name]}<span class={['count', name]} title={name === 'jobs' ? `${num(counts[name])} ${t('underway')}` : undefined}>{num(counts[name])}</span>{/if}
+          {#if counts[name]}<span class={['count', name]} title={name === 'jobs' ? `${num(counts[name])} ${t('underway')}` : name === 'trash' ? count(counts[name], 'item', 'items') : undefined}>{num(counts[name])}</span>{/if}
         </a>
       {/each}
       {#if j}

@@ -783,11 +783,12 @@ func (a *App) status() (any, error) {
 	for _, j := range slices.Concat(active, recent) {
 		j.Params.Names, j.Params.Merge = nil, nil // hundreds of files, twice a second
 	}
-	var bad int
-	err = a.db.QueryRow(`SELECT COUNT(*) FROM info WHERE problems <> '[]' AND path IN (SELECT path FROM files)`).Scan(&bad)
+	var bad, trash int
+	err = a.db.QueryRow(`SELECT (SELECT COUNT(*) FROM info WHERE problems <> '[]' AND path IN (SELECT path FROM files)),
+		(SELECT COUNT(DISTINCT batch) FROM trash WHERE done = 1)`).Scan(&bad, &trash)
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	return map[string]any{"version": version, "changes": a.changes.Load(), "scanning": a.scanning, "bad": bad, "active": active, "recent": recent}, err
+	return map[string]any{"version": version, "changes": a.changes.Load(), "scanning": a.scanning, "bad": bad, "trash": trash, "active": active, "recent": recent}, err
 }
 
 // events streams the status whenever it changed, at most twice a second, for as

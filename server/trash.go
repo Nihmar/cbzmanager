@@ -400,6 +400,9 @@ func (a *App) purge(where string, args ...any) (n int, err error) {
 		}
 		n++
 	}
+	if n > 0 {
+		a.changes.Add(1) // the menu says how much is in the trash
+	}
 	return n, err
 }
 

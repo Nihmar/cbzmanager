@@ -16,7 +16,14 @@
   let error = $state('')
   let query = $state(kept?.query ?? '')
   let filter = $state(kept?.filter ?? 'all')
-  let searching = $state(!!kept?.query) // on a phone the field shows on request
+  let searching = $state(!!kept?.query) // on a phone the field takes the place of the title, on request
+  let field = $state()
+  async function search() {
+    searching = !searching
+    query = ''
+    await tick()
+    field?.focus() // within the tap, or the keyboard stays closed
+  }
   let sort = $state(localStorage.sort || 'byName')
   let width = $state(Number(localStorage.coverWidth) || 150)
 
@@ -106,19 +113,17 @@
   $effect(() => { localStorage.coverWidth = width; localStorage.sort = sort })
 </script>
 
-<Header {title} sub={!phone.current && data && `${data.libraries.join(' · ')} · ${num(data.series.length)} ${t('series')} · ${num(totals.files)} ${t('archives')} · ${size(totals.size)}`}>
-  <label class="search"><Icon name="search" /><input type="search" bind:value={query} placeholder={t('search')} aria-label={t('search')} /></label>
+{#snippet box()}<label class="search"><Icon name="search" /><input type="search" bind:this={field} bind:value={query} oninput={() => scrollTo(0, 0)} placeholder={t('search')} aria-label={t('search')} enterkeyhint="search" /></label>{/snippet}
+
+<Header {title} bare={phone.current && searching} sub={!phone.current && data && `${data.libraries.join(' · ')} · ${num(data.series.length)} ${t('series')} · ${num(totals.files)} ${t('archives')} · ${size(totals.size)}`}>
+  {@render box()}
   <button onclick={rescan} disabled={!data || data.scanning}><Icon name="rev" /> {t(data?.scanning ? 'scanning' : 'rescan')}</button>
   {#snippet compact()}
-    <button class="icon plain" aria-pressed={searching} onclick={() => { searching = !searching; if (!searching) query = '' }} aria-label={t('search')}><Icon name={searching ? 'x' : 'search'} size={22} /></button>
+    {#if searching}{@render box()}{/if}
+    <button class="icon plain" aria-pressed={searching} onclick={search} aria-label={t('search')}><Icon name={searching ? 'x' : 'search'} size={22} /></button>
     <button class="icon plain" onclick={sortMenu} aria-label={t('sort')}><Icon name="sort" size={22} /></button>
   {/snippet}
 </Header>
-{#if phone.current && searching}
-  <!-- svelte-ignore a11y_autofocus -->
-  <label class="search"><Icon name="search" /><input type="search" bind:value={query} placeholder={t('search')} aria-label={t('search')} autofocus={!query} enterkeyhint="search" /></label>
-{/if}
-
 {#if error}<p class="notice error" role="alert">{error}</p>{/if}
 {#if data?.error}<p class="notice error" role="alert">{t('scanFailed')}: {data.error}</p>{/if}
 {#if data?.last?.errors.length}<p class="notice error" role="alert">{t('unreadable')}: {data.last.errors.join(', ')}</p>{/if}
@@ -210,8 +215,9 @@
   li:hover .hide, .hide:focus-visible { opacity: 1; }
   @media (hover: none) { .hide { opacity: 0.85; } }
   .name { margin-top: 8px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  :global(.phone) .search { flex: none; display: block; margin: 0 16px 8px; }
+  :global(.phone) .search { flex: 1; margin-left: 8px; }
   :global(.phone) .search :global(svg) { top: 15px; }
+  :global(.phone) .search input::-webkit-search-cancel-button { display: none; } /* the button at its side does it */
   :global(.phone) .tools { padding: 10px 16px; flex-wrap: nowrap; flex-direction: column; align-items: stretch; }
   :global(.phone) ul { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 16px 10px; padding: 4px 16px 24px; }
   :global(.phone) li { contain-intrinsic-size: auto 215px; -webkit-touch-callout: none; user-select: none; }

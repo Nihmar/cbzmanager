@@ -4,8 +4,9 @@
   import { t } from './i18n.svelte.js'
 
   // On a phone it is one line: the way back, the title and what compact holds.
-  // With onleave the way back is a cross that leaves the selection.
-  let { title, sub = '', crumbs = [], onleave, compact, children } = $props()
+  // With onleave the way back is a cross that leaves the selection; bare gives the
+  // whole line to compact.
+  let { title, bare = false, sub = '', crumbs = [], onleave, compact, children } = $props()
   let up = $derived(crumbs.at(-1) ?? (['folders', 'trash', 'settings'].includes(app.route.name) ? [t('more'), link('more')] : null))
 </script>
 
@@ -13,10 +14,10 @@
 
 {#if phone.current}
   <header class={['phone-bar', { raised: onleave }]}>
-    {#if onleave}<button class="icon plain" onclick={onleave} aria-label={t('clearSelection')}><Icon name="x" size={22} /></button>
+    {#if bare}{:else if onleave}<button class="icon plain" onclick={onleave} aria-label={t('clearSelection')}><Icon name="x" size={22} /></button>
     {:else if up}<a class="button icon plain" href={up[1]} aria-label="{t('back')}: {up[0]}"><Icon name="left" size={22} /></a>
     {:else if app.route.name === 'library'}<img src="/icon.svg" alt="" width="30" height="30" />{/if}
-    <div class="title"><h1>{title}</h1>{#if sub}<div class="muted small">{sub}</div>{/if}</div>
+    <div class="title" hidden={bare}><h1>{title}</h1>{#if sub}<div class="muted small">{sub}</div>{/if}</div>
     {@render (compact ?? children)?.()}
   </header>
 {:else}

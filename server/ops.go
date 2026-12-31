@@ -378,7 +378,15 @@ func deletePages(t *task, p string) (Result, error) {
 	defer s.Close()
 	pages := s.pages()
 	res := Result{Before: s.size, After: s.size, Pages: len(pages)}
-	gone, err := parsePages(t.Pages, len(pages))
+	text := t.Pages
+	cut, chosen := t.Cuts[p]
+	if chosen {
+		text = cut.Pages
+		if cut.Etag != s.etag {
+			return res, errChanged // other pages have those numbers now
+		}
+	}
+	gone, err := parsePages(text, len(pages))
 	if err != nil {
 		return res, err
 	}
@@ -388,6 +396,11 @@ func deletePages(t *task, p string) (Result, error) {
 		return res, errSkipped
 	}
 	if len(gone) == len(pages) {
+		if chosen { // a chapter that is there twice
+			s.Close()
+			res.After, res.Note = 0, "wholefile"
+			return res, t.discard(t.job, "delete", p, s.etag, t.Permanent)
+		}
 		return res, userError("allpages")
 	}
 	defer t.mem.acquire(s.size)()

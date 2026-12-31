@@ -48,6 +48,8 @@ type Params struct {
 	Overwrite   bool   `json:"overwrite,omitempty"`
 	Pages       string `json:"pages,omitempty"`
 
+	Cuts map[string]Cut `json:"cuts,omitempty"` // instead of Pages: other ones for each file
+
 	Fields   map[string]string `json:"fields,omitempty"` // of ComicInfo.xml
 	FromName bool              `json:"fromName,omitempty"`
 
@@ -151,11 +153,12 @@ func init() { // the functions refer back to the map
 		"webp":      {run: toWebP, accepts: isCBZ, files: 3},
 		"cbr":       {run: fromCBR, accepts: isCBR, files: 4},
 		"comicinfo": {run: stripInfo, accepts: isCBZ, files: 6},
-		"delete":    {run: deletePages, accepts: isCBZ, files: 4},
+		"delete":    {run: deletePages, accepts: isCBZ, files: 4, after: afterDelete},
 		"metadata":  {run: writeInfo, accepts: isCBZ, files: 6},
 		"rename":    {run: renameFile, accepts: isArchive, files: 4},
 		"merge":     {run: mergeVolume, files: 4, after: afterMerge},
 		"covers":    {run: findCovers, files: 2},
+		"copies":    {run: lookCopies, files: 2, after: afterCopies},
 	}
 }
 
@@ -781,13 +784,14 @@ func (a *App) status() (any, error) {
 		return nil, err
 	}
 	for _, j := range slices.Concat(active, recent) {
-		j.Params.Names, j.Params.Merge = nil, nil // hundreds of files, twice a second
+		j.Params.Names, j.Params.Merge, j.Params.Cuts = nil, nil, nil // hundreds of files, twice a second
 	}
-	var bad int
-	err = a.db.QueryRow(`SELECT COUNT(*) FROM info WHERE problems <> '[]' AND path IN (SELECT path FROM files)`).Scan(&bad)
+	var bad, trash int
+	err = a.db.QueryRow(`SELECT (SELECT COUNT(*) FROM info WHERE problems <> '[]' AND path IN (SELECT path FROM files)),
+		(SELECT COUNT(DISTINCT batch) FROM trash WHERE done = 1)`).Scan(&bad, &trash)
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	return map[string]any{"version": version, "changes": a.changes.Load(), "scanning": a.scanning, "bad": bad, "active": active, "recent": recent}, err
+	return map[string]any{"version": version, "changes": a.changes.Load(), "scanning": a.scanning, "bad": bad, "trash": trash, "active": active, "recent": recent}, err
 }
 
 // events streams the status whenever it changed, at most twice a second, for as

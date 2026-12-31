@@ -277,3 +277,23 @@ func TestPurgeOnlySaysSo(t *testing.T) {
 		t.Errorf("%d %v", n, err)
 	}
 }
+
+func TestStatusCountsTheTrash(t *testing.T) {
+	a, _ := trashFixture(t, "a.cbz", "b.cbz")
+	n := func() any {
+		v, err := a.status()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v.(map[string]any)["trash"]
+	}
+	groups, _ := a.trashGroups()
+	if n() != len(groups) || len(groups) == 0 {
+		t.Errorf("%v of %d", n(), len(groups))
+	}
+	before := a.changes.Load()
+	a.purge(`1`)
+	if n() != 0 || a.changes.Load() == before {
+		t.Errorf("%v after emptying it", n())
+	}
+}

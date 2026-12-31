@@ -57,6 +57,7 @@ first start and printed once. For UI work run `npm run dev` next to the server.
 | `comicinfo.go` | Reading and writing `ComicInfo.xml`, unknown elements kept; one or many files |
 | `imagesearch.go` | Image search on nine sources and downloads from public addresses only |
 | `health.go` | What the index says needs attention, missing numbers, possible copies |
+| `copies.go` | Pages that are more than once in a series: the search, what to delete from each file |
 | `rename.go` | Standard names for the files of a folder: preview, job, undo |
 | `ops.go` | Validate, WebP, CBR to CBZ, ComicInfo removal, page deletion |
 | `night.go` | Unattended analysis: files never checked, covers for merges |
@@ -64,7 +65,7 @@ first start and printed once. For UI work run `npm run dev` next to the server.
 | `auth.go` | Password and signed session cookies |
 | `web.go` | HTTP API and the embedded UI |
 | `web/src/` | Svelte UI; every string goes through `i18n.svelte.js` (English and Italian) |
-| `web/src/pages.js`, `metadata.js`, `colours.js`, `spread.js`, `bulk.js`, `selection.svelte.js` | Logic without a browser, tested by `web/test/` |
+| `web/src/pages.js`, `metadata.js`, `colours.js`, `spread.js`, `bulk.js`, `copies.js`, `selection.svelte.js` | Logic without a browser, tested by `web/test/` |
 | `web/src/Sheet.svelte`, `More.svelte`, `back.js` | Only on a phone: panels from the bottom, what is not in its menu, the back gesture |
 | `web/src/near.js`, `Row.svelte` | Rows of a long list, filled when they come near the screen |
 | `testdata/pages.json` | Page lists such as "1, 7-10, last 2": one table for the server's and the interface's tests |
@@ -155,6 +156,11 @@ Decisions:
   would grow stay as they are, so an archive tried once (`info.tried`) or mostly
   WebP is done. New columns of `info` are added in `prepare`: raising
   `indexVersion` drops the index, and with it days of validation.
+- **Repeated pages are found by checksum and size** from the directories of the
+  archives, never by decoding: only copies that are the same byte for byte. The
+  search changes nothing; a deletion carries the etag of every file (`Params.Cuts`),
+  since after a change the same numbers are other pages, and a file with nothing
+  left goes to the trash whole.
 - **Libraries never overlap**: the index has one row per path.
 - **One place decides what a phone is** (`phone` in `app.svelte.js`), and App
   marks the page with the class `phone`: styles say `:global(.phone)`, never a

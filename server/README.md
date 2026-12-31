@@ -19,6 +19,8 @@ this repository.
   chapters into volumes (fixed number, own sequence, or covers recognised),
   also for many series from one page; WebP also for the whole library, at once or
   at night, only where it is still to do.
+- **Repeated pages**: notices of the translators, blank pages and chapters
+  downloaded twice, found in every series and deleted from all its files at once.
 - **Health**: damaged files with what happened and what to do, missing numbers, possible copies, old backups.
 - **File names**: a whole folder renamed to `Series V001`, `Series - 0001` or
   `Series - 0001 - Title`, after a preview; the old names can be given back.

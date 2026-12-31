@@ -147,7 +147,7 @@ func (a *App) prepare(allow []string) error {
 			return err
 		}
 	}
-	if _, err := a.db.Exec(schema + trashSchema + jobSchema + editSchema + nightSchema + healthSchema + readingSchema + directionSchema); err != nil {
+	if _, err := a.db.Exec(schema + trashSchema + jobSchema + editSchema + nightSchema + healthSchema + readingSchema + directionSchema + copiesSchema); err != nil {
 		return err
 	}
 	// Whether converting to WebP was tried. Newer than the first databases: a higher indexVersion would throw away days

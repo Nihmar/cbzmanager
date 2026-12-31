@@ -446,7 +446,7 @@ func TestExpand(t *testing.T) {
 	if _, err := a.addJob("validate", "", []string{filepath.Join(root, "2026_errors.txt")}, Params{}); err == nil {
 		t.Error("a job without archives must be refused")
 	}
-	for _, kind := range []string{"merge", "covers", "nothing"} {
+	for _, kind := range []string{"merge", "covers", "copies", "nothing"} {
 		if _, err := a.addJob(kind, "", []string{akira}, Params{}); err == nil {
 			t.Errorf("%s cannot be asked for this way", kind)
 		}

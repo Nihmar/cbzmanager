@@ -85,11 +85,11 @@ func (a *App) renameFolder(p, name string) (string, error) {
 			return "", err
 		}
 	}
-	if err := os.Rename(p, target); err != nil {
+	if err := move(p, target); err != nil {
 		return "", err
 	}
 	if err := tx.Commit(); err != nil {
-		os.Rename(target, p)
+		move(target, p)
 		return "", err
 	}
 	a.changes.Add(1)

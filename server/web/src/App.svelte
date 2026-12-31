@@ -3,6 +3,7 @@
   import Archive from './Archive.svelte'
   import Ask from './Ask.svelte'
   import ComicInfo from './ComicInfo.svelte'
+  import Copies from './Copies.svelte'
   import Folder from './Folder.svelte'
   import Folders from './Folders.svelte'
   import Health from './Health.svelte'
@@ -20,7 +21,7 @@
   import { applyTheme } from './theme.js'
   import Trash from './Trash.svelte'
 
-  const pages = { library: Library, folder: Folder, archive: Archive, comicinfo: ComicInfo, folders: Folders, jobs: Jobs, job: Job, merge: Merge, mergeall: MergeAll, health: Health, trash: Trash, settings: Settings, more: More }
+  const pages = { library: Library, folder: Folder, archive: Archive, comicinfo: ComicInfo, folders: Folders, jobs: Jobs, job: Job, merge: Merge, mergeall: MergeAll, copies: Copies, health: Health, trash: Trash, settings: Settings, more: More }
   const all = [['library', 'lib'], ['folders', 'folder'], ['jobs', 'job'], ['health', 'heart'], ['trash', 'trash'], ['settings', 'gear']]
   // A thumb reaches four of them, the others are behind the last one.
   let nav = $derived(phone.current ? [...all.filter(([n]) => ['library', 'jobs', 'health'].includes(n)), ['more', 'menu']] : all)
@@ -92,6 +93,7 @@
   .count { position: absolute; top: 1px; right: -4px; padding: 0 6px; border-radius: 10px; background: var(--raised); color: var(--text); font-size: 11px; font-weight: 700; }
   .count.jobs { background: var(--accent); color: var(--on-accent); }
   nav a[aria-current] .count.jobs { background: var(--on-accent); color: var(--accent); }
+  .count.trash { background: var(--muted); color: var(--bg); }
   .count.health { background: var(--error); color: var(--on-error); }
   nav .job { margin-top: auto; min-height: 28px; padding: 0 8px; background: var(--raised); }
   .version { margin: auto 0 0; padding-top: 6px; font-size: 11px; text-align: center; overflow-wrap: anywhere; }

@@ -66,7 +66,7 @@ func (a *App) renameFolder(p, name string) (string, error) {
 	for _, c := range [][2]string{
 		{"files", "path"}, {"files", "series"}, {"info", "path"}, {"info", "dir"}, {"thumbs", "path"},
 		{"edits", "path"}, {"pictures", "path"}, {"reading", "path"}, {"ignored", "path"},
-		{"directions", "series"}, {"suggested", "series"}, {"job_items", "path"}, {"trash", "path"}, {"trash", "stored"},
+		{"directions", "series"}, {"suggested", "series"}, {"copies", "series"}, {"job_items", "path"}, {"trash", "path"}, {"trash", "stored"},
 	} {
 		if _, err := tx.Exec(`UPDATE OR REPLACE `+c[0]+` SET `+c[1]+` = ?2 || substr(`+c[1]+`, length(?1) + 1) WHERE `+under(c[1]), p, target); err != nil {
 			return "", err

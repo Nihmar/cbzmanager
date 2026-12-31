@@ -23,7 +23,7 @@
 
   let j = $derived(data?.job)
   let rows = $derived((data?.items ?? []).filter((i) => filter === 'all' || i.state === filter))
-  let sizes = $derived(j && !['validate', 'merge', 'covers', 'metadata', 'rename'].includes(j.kind))
+  let sizes = $derived(j && !['validate', 'merge', 'covers', 'copies', 'metadata', 'rename'].includes(j.kind))
 
   const note = (i) => {
     if (i.problems?.length) return i.problems.map(problemText).join('; ')
@@ -31,6 +31,7 @@
     if (j.kind === 'rename' && i.output) return `${t('was')} ${base(i.path)}`
     if (!i.changed || j.kind === 'metadata') return ''
     if (j.kind === 'covers') return `${t('coversFound')}: ${count(i.changed, 'volume', 'volumes')}`
+    if (j.kind === 'copies') return count(i.changed, 'page', 'pages')
     return j.kind === 'merge' ? count(i.changed, 'chapter', 'chapters') : `${num(i.changed)} ${t('pagesChanged')}`
   }
 
@@ -100,7 +101,7 @@
         <tbody>
           {#each rows as i (i.path)}
             <tr>
-              <td class="name"><a href={j.kind === 'covers' ? link('merge', { path: i.path }) : link('read', { path: i.output || i.path, n: Math.max(0, (i.problems?.[0]?.page ?? 1) - 1) })}>{base(i.output || i.path)}</a></td>
+              <td class="name"><a href={j.kind === 'covers' ? link('merge', { path: i.path }) : j.kind === 'copies' ? link('copies', { path: i.path }) : link('read', { path: i.output || i.path, n: Math.max(0, (i.problems?.[0]?.page ?? 1) - 1) })}>{base(i.output || i.path)}</a></td>
               <td><span class={{ ok: i.state === 'ok', error: i.state === 'error', muted: i.state === 'skipped' || !i.state }}>{t('item_' + i.state)}</span> <span class="muted small">{i.problems?.length ? problemsText(i.problems) : note(i)}</span>
                 {#each problemHelp(i.problems ?? []) as h (h)}<div class="muted small why">{h}</div>{/each}</td>
               {#if sizes}{#if phone.current}{#if i.before}<td class="muted small">{size(i.before)}{i.state === 'ok' ? ` → ${size(i.after)}` : ''}</td>{/if}

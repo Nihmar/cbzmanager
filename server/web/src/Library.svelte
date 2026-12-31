@@ -4,7 +4,7 @@
 
 <script>
   import { onDestroy, onMount, tick } from 'svelte'
-  import { api, app, ask, attempt, base, folderActions, go, link, live, phone, shortName, startJob, url } from './app.svelte.js'
+  import { api, app, ask, attempt, base, folderActions, go, link, live, phone, shortName, startJob, toast, url } from './app.svelte.js'
   import Header from './Header.svelte'
   import Icon from './Icon.svelte'
   import { count, num, size, t } from './i18n.svelte.js'
@@ -37,6 +37,7 @@
       { label: 'open', icon: 'folder', run: () => go('folder', { path: s.path }) },
       ...(s.chapters > s.cbr ? [{ label: 'mergeTitle', icon: 'merge', run: () => go('merge', { path: s.path }) }] : []),
       ...(s.toWebp ? [{ label: 'webp', icon: 'img', run: () => convert([s]) }] : []),
+      { label: 'copies', icon: 'file', run: () => go('copies', { path: s.path }) },
       ...folderActions(s.path, load),
     ] }
   }
@@ -53,6 +54,9 @@
     const n = list.reduce((sum, s) => sum + s.toWebp, 0)
     if (await ask({ title: 'webp', text: `${count(n, 'archive', 'archives')}. ${t('webpText')}`, ok: 'convert' })) startJob('webp', list.map((s) => s.path), { keepInfo: true, keepNames: true }, lane)
   }
+
+  let looking = $derived(live.active.some((j) => j.kind === 'copies'))
+  async function look() { if (await attempt(() => api('POST', 'copies/look'))) toast(t('queued')) }
 
   let left = '' // the series that was opened
   onMount(async () => {
@@ -98,6 +102,7 @@
     merge: (s) => s.chapters >= data.perVolume,
     bad: (s) => s.bad > 0,
     toWebp: (s) => s.toWebp > 0,
+    copies: (s) => s.copies > 0,
     cbr: (s) => s.cbr > 0,
     volumesOnly: (s) => s.volumes > 0 && !s.chapters && !s.others,
   }
@@ -188,13 +193,20 @@
     <input type="range" min="96" max="320" bind:value={width} aria-label={t('coverSize')} />{/if}
   </div>
 
+  {#if filter === 'copies'}
+    <div class="notice row wrap">
+      <p class="muted small grow">{t('copiesHint')}</p>
+      <button onclick={look} disabled={looking}><Icon name="search" /> {t(looking ? 'lookingCopies' : 'lookCopies')}</button>
+    </div>
+  {/if}
   <ul style:--cover="{width}px">
     {#each shown as s (s.path)}
       <Row data-path={s.path}>
-        <a href={link('folder', { path: s.path })} title={s.name} onclick={() => (left = s.path)} oncontextmenu={(e) => openMenu(e, s)}>
+        <a href={link(filter === 'copies' ? 'copies' : 'folder', { path: s.path })} title={s.name} onclick={() => (left = s.path)} oncontextmenu={(e) => openMenu(e, s)}>
           <Picture src={coverOf(s)}>
             <span class="badges">
-              {#if s.bad}<span class="badge bad">{num(s.bad)} {t('damaged')}</span>
+              {#if filter === 'copies'}<span class="badge">{count(s.copies, 'page', 'pages')}</span>
+              {:else if s.bad}<span class="badge bad">{num(s.bad)} {t('damaged')}</span>
               {:else if filters.merge(s)}<span class="badge">{t('toMerge')}</span>{/if}
             </span>
           </Picture>
@@ -217,6 +229,8 @@
   .tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 14px 24px; }
   .sort { margin-left: auto; }
   .notice { padding: 12px 24px 0; }
+  .notice.row { padding-bottom: 14px; }
+  .notice .grow { flex-basis: 300px; }
   ul {
     list-style: none; margin: 0; padding: 4px 24px 32px;
     display: grid; grid-template-columns: repeat(auto-fill, minmax(min(var(--cover), 100%), 1fr)); gap: 22px 18px;

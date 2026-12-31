@@ -36,6 +36,7 @@ type Series struct {
 	CBR      int    `json:"cbr"`
 	Bad      int    `json:"bad"`    // archives with damaged pages
 	ToWebP   int    `json:"toWebp"` // archives nobody converted
+	Copies   int    `json:"copies"` // pages that are there already, when somebody looked
 	Size     int64  `json:"size"`
 	Modified int64  `json:"modified"` // unix seconds, newest file
 	LTR      bool   `json:"ltr"`      // the covers depend on it
@@ -309,6 +310,7 @@ func (a *App) Series() ([]Series, error) {
 		       SUM(kind NOT IN ('volume', 'chapter')),
 		       SUM(lower(files.path) LIKE '%.cbr'), SUM(ifnull(problems, '[]') <> '[]'),
 		       SUM(` + unconverted + `),
+		       ifnull((SELECT pages FROM copies c WHERE c.series = files.series), 0),
 		       SUM(size), MAX(mtime) / 1000000000,
 		       ifnull((SELECT CASE chosen WHEN '' THEN found ELSE chosen END FROM directions d WHERE d.series = files.series), '') = 'ltr'
 		FROM files LEFT JOIN info ON info.path = files.path GROUP BY files.series`)
@@ -319,7 +321,7 @@ func (a *App) Series() ([]Series, error) {
 	out := []Series{}
 	for rows.Next() {
 		var s Series
-		if err := rows.Scan(&s.Path, &s.Volumes, &s.Chapters, &s.Others, &s.CBR, &s.Bad, &s.ToWebP, &s.Size, &s.Modified, &s.LTR); err != nil {
+		if err := rows.Scan(&s.Path, &s.Volumes, &s.Chapters, &s.Others, &s.CBR, &s.Bad, &s.ToWebP, &s.Copies, &s.Size, &s.Modified, &s.LTR); err != nil {
 			return nil, err
 		}
 		s.Name = filepath.Base(s.Path)

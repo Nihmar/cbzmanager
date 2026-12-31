@@ -191,6 +191,14 @@ export const words = {
   err_permission: ['The server may not access this file.', 'Il server non ha il permesso su questo file.'],
   err_truncated: ['Not a complete ZIP or RAR file', 'File ZIP o RAR incompleto'], err_checksum: ['Wrong checksum', 'Checksum errato'],
   err_webpage: ['It is a web page, not an image: a failed download', 'È una pagina web, non un’immagine: download fallito'],
+  err_cutpage: ['Incomplete image', 'Immagine incompleta'],
+  why_webpage: ['The site answered with a web page instead of the picture: often it refuses downloads, or the chapter is gone. Download it again, better from another source.', 'Il sito ha risposto con una pagina web al posto dell’immagine: spesso blocca i download, oppure il capitolo non c’è più. Riscaricalo, meglio da un’altra fonte.'],
+  why_truncated: ['The archive ends halfway: a download or a copy was interrupted. Download it again.', 'L’archivio finisce a metà: un download o una copia si è interrotto. Riscaricalo.'],
+  why_cutpage: ['The picture is incomplete or damaged, usually because its download was interrupted. What is missing cannot be recovered: download the file again.', 'L’immagine è incompleta o rovinata, di solito perché il download si è interrotto. La parte che manca non si recupera: riscarica il file.'],
+  why_notimage: ['Where the picture should be there is nothing, or unreadable data: the download failed. Download the file again.', 'Al posto dell’immagine non c’è niente, o ci sono dati illeggibili: il download è fallito. Riscarica il file.'],
+  why_checksum: ['The contents are not those the archive was made with: it was damaged later, by a copy or by the disk. Restore a good copy or download it again.', 'Il contenuto non è più quello con cui l’archivio è stato creato: si è rovinato dopo, in una copia o sul disco. Recupera una copia buona o riscaricalo.'],
+  why_noimages: ['The archive opens but holds no pages: it was packed badly, or the download failed. Download it again.', 'L’archivio si apre ma non contiene pagine: è stato creato male, o il download è fallito. Riscaricalo.'],
+  why_notconverted: ['If the other pages are WebP and this one is not, that is why: a damaged page cannot be converted, so it stays as it was.', 'Se le altre pagine sono in WebP e questa no, il motivo è questo: una pagina rovinata non si può convertire e resta com’era.'],
   err_notimage: ['Not an image', 'Non è un’immagine'], err_noimages: ['No images inside', 'Nessuna immagine dentro'],
 }
 
@@ -209,8 +217,26 @@ export function size(bytes) {
   return `${num(bytes, bytes < 10 && i > 1 ? 1 : 0)} ${units[i]}`
 }
 
-// A page problem in words.
-export const problemText = (p) => (p.page ? `${t('page')} ${p.page} (${p.name}): ` : p.name ? p.name + ': ' : '') + errorText(p.error)
+// A page problem in words. For a page "truncated" is about the picture, not the
+// archive.
+export const problemText = (p) => (p.page ? `${t('page')} ${p.page} (${p.name}): ` : p.name ? p.name + ': ' : '') + errorText(p.page && p.error === 'truncated' ? 'cutpage' : p.error)
+// The first problems of a file, and how many more there are.
+export const problemsText = (l) => l.slice(0, 3).map(problemText).join('; ') + (l.length > 3 ? ` (+${num(l.length - 3)})` : '')
+
+// problemHelp says what the problems of a file mean and what to do, each thing
+// once. The decoders have many messages for a damaged picture: they all begin
+// with "invalid" or the name of a format. Of others nothing is said.
+export function problemHelp(problems) {
+  const keys = new Set()
+  for (const { page, name, error } of problems) {
+    const cut = page && /^(truncated$|invalid |(png|gif|bmp|webp|avif|flate|zlib|lzw|vp8l?): )/.test(error)
+    const key = 'why_' + (cut ? 'cutpage' : error)
+    if (!words[key]) continue
+    keys.add(key)
+    if ((cut || error === 'notimage') && /\.(jpe?g|png)$/i.test(name)) keys.add('why_notconverted')
+  }
+  return [...keys].sort((a, b) => (a === 'why_notconverted') - (b === 'why_notconverted')).map(t)
+}
 export const when = (unix) => new Date(unix * 1000).toLocaleString(i18n.lang, { dateStyle: 'medium', timeStyle: 'short' })
 export function duration(s) {
   s = Math.max(0, Math.round(s))

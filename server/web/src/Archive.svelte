@@ -5,7 +5,7 @@
   import Editor from './Editor.svelte'
   import Header from './Header.svelte'
   import Icon from './Icon.svelte'
-  import { count, num, size, t } from './i18n.svelte.js'
+  import { count, num, problemHelp, problemsText, size, t } from './i18n.svelte.js'
   import Menu from './Menu.svelte'
   import { ext, moved, movedTo, numbered } from './pages.js'
   import { Selection } from './selection.svelte.js'
@@ -265,6 +265,10 @@
       </div>
     {/if}
     <input bind:this={input} type="file" accept="image/*" multiple hidden onchange={() => { addFiles([...input.files]); input.value = '' }} />
+    {#if f.problems.length}
+      <div class="note"><p class="error">{problemsText(f.problems)}</p>
+        {#each problemHelp(f.problems) as h (h)}<p class="muted small">{h}</p>{/each}</div>
+    {/if}
     {#if stale}<p class="note warn">{t('staleEdit')}</p>{/if}
     <ul class="body" ondragover={(e) => e.preventDefault()} role="list">
       {#each pages as p, i (p.id)}

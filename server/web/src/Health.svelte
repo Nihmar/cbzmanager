@@ -2,7 +2,7 @@
   import { api, ask, attempt, base, link, live, phone, startJob } from './app.svelte.js'
   import Header from './Header.svelte'
   import Icon from './Icon.svelte'
-  import { count, i18n, num, problemText, size, t } from './i18n.svelte.js'
+  import { count, i18n, num, problemHelp, problemsText, size, t } from './i18n.svelte.js'
   import Menu from './Menu.svelte'
 
   let data = $state.raw(null)
@@ -82,7 +82,8 @@
             <tr class={{ off: ignored.includes(r) }}>
               <td class="name"><strong>{r.name}</strong></td>
               <td class={tab === 'damaged' ? 'error' : 'muted'}>
-                {#if tab === 'damaged'}{r.problems.slice(0, 3).map(problemText).join('; ')}{r.problems.length > 3 ? ` (+${r.problems.length - 3})` : ''}
+                {#if tab === 'damaged'}{problemsText(r.problems)}
+                  {#each problemHelp(r.problems) as h (h)}<div class="muted small why">{h}</div>{/each}
                 {:else if tab === 'merge'}{count(r.count, 'chapter', 'chapters')}{r.volumes ? ` · ${t('coversFound')}: ${count(r.volumes, 'volume', 'volumes')}` : ''}
                 {:else if tab === 'gaps'}{#each r.gaps as g (g.kind)}<div>{num(g.count)} {t(g.count === 1 ? g.kind : g.kind + 's')}: {g.numbers}</div>{/each}
                 {:else if tab === 'copies'}
@@ -118,6 +119,7 @@
   .scroll { overflow-x: auto; }
   .name { overflow-wrap: anywhere; min-width: 180px; }
   .check-up progress { width: 100%; height: 6px; }
+  .why { max-width: 70ch; margin-top: 4px; }
   .off { opacity: 0.55; }
   :global(.phone) .check-up { padding: 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
   :global(.phone) .row.wrap { flex-flow: column nowrap; align-items: stretch; }

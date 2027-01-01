@@ -62,6 +62,22 @@ func seriesTag(name string) string {
 	return strings.TrimSuffix(name[strings.LastIndex(name, " - ")+3:], ".cbz")
 }
 
+func TestVolumesOf(t *testing.T) {
+	for _, c := range []struct {
+		names          []string
+		count, highest int
+	}{
+		{nil, 0, 0},
+		{[]string{"S V001.cbz", "S V003.cbz", "S V002 bis.cbz", "T V009.cbz", "S - 0020.cbz"}, 2, 3},
+		{[]string{"S V001.cbr", "S V002.cbr", "S - 0015.cbz"}, 2, 2},
+		{[]string{"S V001.cbr", "S V001.cbz", "S V002.cbr"}, 2, 2}, // one was converted
+	} {
+		if count, highest := volumesOf(c.names, "S"); count != c.count || highest != c.highest {
+			t.Errorf("%v: %d %d", c.names, count, highest)
+		}
+	}
+}
+
 func TestSuggest(t *testing.T) {
 	for _, c := range []struct {
 		covers string // the grade of every chapter

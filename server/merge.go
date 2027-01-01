@@ -70,16 +70,18 @@ func collectChapters(names []string, series string) []chapter {
 	return out
 }
 
-// volumesOf counts the volumes a series has and finds the highest number.
+// volumesOf counts the volumes a series has and finds the highest number. One
+// that is there both as CBR and as CBZ counts once.
 func volumesOf(names []string, series string) (count, highest int) {
+	seen := map[int]bool{}
 	for _, n := range names {
-		if k, number := classify(n); isCBZ(n) && k == Volume && strings.HasPrefix(n, series+" V") &&
+		if k, number := classify(n); k == Volume && strings.HasPrefix(n, series+" V") &&
 			!strings.Contains(n[len(series)+2:], " ") {
-			count++
+			seen[number] = true
 			highest = max(highest, number)
 		}
 	}
-	return count, highest
+	return len(seen), highest
 }
 
 // MergeOptions choose how chapters are divided.

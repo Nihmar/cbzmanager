@@ -196,6 +196,28 @@ func TestUndoKeepsVolumesWithMissingChapters(t *testing.T) {
 	}
 }
 
+func TestUndoFindsRenamedVolumes(t *testing.T) {
+	a, dir, id := finishedMerge(t)
+	startLanes(t, a)
+	first, second := filepath.Join(dir, "S V001.cbz"), filepath.Join(dir, "S V002.cbz")
+	if _, err := a.rename(first, "Other V001.cbz"); err != nil {
+		t.Fatal(err)
+	}
+	job, err := a.enqueue("rename", "", "S", []string{second}, Params{Names: []string{"Other V002.cbz"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r := waitJob(t, a, job); r[0].path != second {
+		t.Errorf("a renaming must remember the old name: %+v", r)
+	}
+	if n, err := a.undoMerge(fmt.Sprint(id)); n != 6 || err != nil {
+		t.Errorf("undo: %d %v", n, err)
+	}
+	if names, _ := archiveNames(dir); len(names) != 6 || names[0] != "S - 0001.cbz" {
+		t.Errorf("%v", names)
+	}
+}
+
 func TestForgottenMergeCanBeUndone(t *testing.T) {
 	a, dir, id := finishedMerge(t)
 	if err := a.control(id, "forget"); err != nil {

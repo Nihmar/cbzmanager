@@ -46,8 +46,10 @@
   $effect.pre(() => { document.documentElement.classList.toggle('phone', phone.current) })
   applyTheme()
   let j = $derived(live.active.find((a) => a.state === 'running' && !a.waiting)) // shown at the foot of the menu
-  $effect(() => { if (!app.login) follow() })
+  $effect(follow)
 </script>
+
+<svelte:document onvisibilitychange={follow} />
 
 {#if app.offline}<p class="offline error" role="alert">{t('offline')}</p>{/if}
 {#key app.toast}

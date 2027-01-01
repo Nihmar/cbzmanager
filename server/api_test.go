@@ -1,12 +1,14 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"image"
 	"io/fs"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -16,6 +18,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"golang.org/x/image/tiff"
 )
@@ -591,5 +594,60 @@ func TestPassword(t *testing.T) {
 	c.do("GET", "status", nil, "", 200) // this one is not
 	if w := c.request("POST", "logout", nil, ""); w.Code != 204 || !strings.Contains(w.Header().Get("Set-Cookie"), "Max-Age=0") {
 		t.Errorf("logout: %d %v", w.Code, w.Header())
+	}
+}
+
+// An upload that stops half way must not keep the memory of the others.
+func TestStalledUpload(t *testing.T) {
+	defer func(d time.Duration) { bodyPatience = d }(bodyPatience)
+	bodyPatience = 300 * time.Millisecond
+	root := t.TempDir()
+	a := testApp(t, root)
+	a.mem.limit = 1000
+	c := newClient(t, a)
+	srv := httptest.NewServer(c.h)
+	defer srv.Close()
+	send := func(name string, size int) net.Conn {
+		t.Helper()
+		conn, err := net.Dial("tcp", srv.Listener.Addr().String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		conn.SetDeadline(time.Now().Add(10 * time.Second))
+		fmt.Fprintf(conn, "POST /api/upload?name=%s HTTP/1.1\r\nHost: x\r\nCookie: %s\r\nContent-Length: %d\r\n\r\n", name, c.cookie, size)
+		return conn
+	}
+	status := func(conn net.Conn) int {
+		t.Helper()
+		r, err := http.ReadResponse(bufio.NewReader(conn), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r.StatusCode
+	}
+	stalled := send("a.cbz", 900)
+	defer stalled.Close()
+	stalled.Write([]byte("xx"))
+	for used := int64(0); used == 0; used, _ = a.mem.inUse() {
+		time.Sleep(time.Millisecond)
+	}
+	// Slow, but it goes on for longer than the patience.
+	slow := send("b.cbz", 5)
+	defer slow.Close()
+	for range 5 {
+		slow.Write([]byte("x"))
+		time.Sleep(100 * time.Millisecond)
+	}
+	other := send("c.cbz", 500)
+	defer other.Close()
+	other.Write(make([]byte, 500))
+	if got := status(other); got != 200 {
+		t.Errorf("the next upload: %d", got)
+	}
+	if got := status(slow); got != 200 {
+		t.Errorf("a slow upload: %d", got)
+	}
+	if got := status(stalled); got != 400 {
+		t.Errorf("the stalled one: %d", got)
 	}
 }

@@ -17,6 +17,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 )
 
 //go:embed all:web/dist
@@ -260,7 +261,7 @@ func (a *App) routes(api *http.ServeMux, auth *Auth) {
 		w.Header().Set("Content-Type", mediaType(p))
 		http.ServeFile(w, r, p)
 	})
-	api.HandleFunc("POST /api/upload", reply(a.upload))
+	api.HandleFunc("POST /api/upload", steady(reply(a.upload)))
 
 	api.HandleFunc("GET /api/events", func(w http.ResponseWriter, r *http.Request) {
 		a.events(w, r, func() bool { return auth.valid(r) })
@@ -635,6 +636,31 @@ func cacheFor(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
 	} else {
 		w.Header().Set("Cache-Control", "private, no-cache")
+	}
+}
+
+// A body that stops arriving for this long is given up.
+var bodyPatience = 30 * time.Second
+
+type steadyBody struct {
+	io.ReadCloser
+	conn *http.ResponseController
+}
+
+func (b steadyBody) Read(p []byte) (int, error) {
+	b.conn.SetReadDeadline(time.Now().Add(bodyPatience))
+	n, err := b.ReadCloser.Read(p)
+	if err == nil || err == io.EOF { // or the server would wait for the rest before answering
+		b.conn.SetReadDeadline(time.Time{})
+	}
+	return n, err
+}
+
+// steady is for the requests that hold memory while their body arrives.
+func steady(h http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		r.Body = steadyBody{r.Body, http.NewResponseController(w)}
+		h(w, r)
 	}
 }
 

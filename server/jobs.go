@@ -276,7 +276,11 @@ func (a *App) expand(paths []string, accepts func(string) bool, only string) ([]
 		if err != nil {
 			return nil, err
 		}
-		st, err := os.Lstat(p)
+		look := os.Lstat
+		if slices.Contains(a.Settings().Libraries, p) {
+			look = os.Stat // a library may be a link
+		}
+		st, err := look(p)
 		if err != nil {
 			return nil, err
 		}

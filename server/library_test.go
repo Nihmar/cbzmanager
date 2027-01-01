@@ -374,6 +374,27 @@ func TestLibraryAddedWhileScanning(t *testing.T) {
 	}
 }
 
+func TestJobForALinkedLibrary(t *testing.T) {
+	dir := t.TempDir()
+	root := filepath.Join(dir, "link")
+	writeCBZ(t, filepath.Join(dir, "real", "S", "S V001.cbz"), map[string]string{"a.gif": gifPage})
+	if err := os.Symlink(filepath.Join(dir, "real"), root); err != nil {
+		t.Skip(err)
+	}
+	a := testApp(t, root)
+	mustScan(t, a)
+	every := func(string) bool { return true }
+	got, err := a.expand([]string{root}, every, "1")
+	if err != nil || len(got) != 1 || got[0] != filepath.Join(root, "S", "S V001.cbz") {
+		t.Errorf("%v %v", got, err)
+	}
+	// A link anywhere else is still refused.
+	os.Symlink(filepath.Join(dir, "real", "S"), filepath.Join(dir, "real", "T"))
+	if _, err := a.expand([]string{filepath.Join(root, "T")}, every, "1"); !errors.Is(err, errForbidden) {
+		t.Errorf("a link in the library: %v", err)
+	}
+}
+
 // A share that is mounted later must not keep the server from starting.
 func TestKnownLibraryMayBeOffline(t *testing.T) {
 	a, root := testLibrary(t)

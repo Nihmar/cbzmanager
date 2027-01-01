@@ -8,6 +8,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -60,6 +61,7 @@ var errScanning = errors.New("a scan is already running")
 
 // Scan brings the index in line with the disk. It only reads. What cannot be
 // read keeps its old entries, so a network hiccup never empties the library.
+// A library added meanwhile is read too.
 func (a *App) Scan() (*ScanResult, error) {
 	a.mu.Lock()
 	if a.scanning {
@@ -72,20 +74,27 @@ func (a *App) Scan() (*ScanResult, error) {
 	start := time.Now()
 	res := &ScanResult{Errors: []string{}}
 	var err error
-	for _, root := range a.Settings().Libraries {
+	for done := map[string]bool{}; ; {
+		err = errors.Join(err, a.dropStrangers())
+		a.mu.Lock()
+		i := slices.IndexFunc(a.settings.Libraries, func(l string) bool { return !done[l] })
+		if i < 0 {
+			break // and keep the lock: a library added from now on finds no scan running
+		}
+		root := a.settings.Libraries[i]
+		a.mu.Unlock()
+		done[root] = true
 		if e := a.scanRoot(root, res); e != nil {
 			err = errors.Join(err, fmt.Errorf("%s: %w", root, e))
 		}
 	}
-	err = errors.Join(err, a.dropStrangers())
+	defer a.mu.Unlock()
 	res.Finished = time.Now()
 	res.Millis = time.Since(start).Milliseconds()
 	if res.Added+res.Changed+res.Removed > 0 {
 		a.changes.Add(1)
 	}
 
-	a.mu.Lock()
-	defer a.mu.Unlock()
 	a.scanning = false
 	a.lastErr = ""
 	if err != nil {

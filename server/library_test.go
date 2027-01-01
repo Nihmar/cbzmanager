@@ -359,6 +359,21 @@ func TestLibraryRemovedWhileScanned(t *testing.T) {
 	}
 }
 
+func TestLibraryAddedWhileScanning(t *testing.T) {
+	a := testApp(t, manySeries(t))
+	other := t.TempDir()
+	writeCBZ(t, filepath.Join(other, "New", "New V001.cbz"), map[string]string{"a.gif": gifPage})
+	duringScan(t, a, func() {
+		if err := a.addLibrary(other); err != nil {
+			t.Error(err)
+		}
+		a.scanAndLog() // as the page does: refused, or a scan of its own
+	})
+	if s, _ := a.Series(); len(s) != 401 {
+		t.Errorf("%d series", len(s))
+	}
+}
+
 // A share that is mounted later must not keep the server from starting.
 func TestKnownLibraryMayBeOffline(t *testing.T) {
 	a, root := testLibrary(t)

@@ -1,5 +1,5 @@
 <script>
-  import { onDestroy } from 'svelte'
+  import { onDestroy, untrack } from 'svelte'
   import { api, app, go, link, phone, stem, url } from './app.svelte.js'
   import Direction from './Direction.svelte'
   import Icon from './Icon.svelte'
@@ -40,7 +40,7 @@
 
   $effect(() => {
     const p = path
-    if (data?.file.path === p) return
+    if (untrack(() => data?.file.path) === p) return // followed, it would ask twice
     data = null
     api('GET', 'archive', { path: p }).then((d) => {
       if (p !== path) return

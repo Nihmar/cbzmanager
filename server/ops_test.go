@@ -16,6 +16,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/gen2brain/webp"
 )
 
 func animation() string {
@@ -25,6 +27,49 @@ func animation() string {
 	var b bytes.Buffer
 	gif.EncodeAll(&b, &gif.GIF{Image: []*image.Paletted{frame(), frame()}, Delay: []int{1, 1}})
 	return b.String()
+}
+
+func movingPage(t *testing.T) string {
+	t.Helper()
+	var frames []image.Image
+	for i := range 2 {
+		m, _, err := decode([]byte(photo(i)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		frames = append(frames, m)
+	}
+	var b bytes.Buffer
+	if err := webp.EncodeAll(&b, &webp.WEBP{Image: frames, Delay: []int{100, 100}}, webp.Options{Quality: 100}); err != nil {
+		t.Fatal(err)
+	}
+	return b.String()
+}
+
+func TestAnimatedWebPStaysAsItIs(t *testing.T) {
+	root := t.TempDir()
+	a := testApp(t, root)
+	startLanes(t, a)
+	p := filepath.Join(root, "S", "S - 0001.cbz")
+	moving := movingPage(t)
+	wide := string(pngOf(sheet(800, 600, 0, color.White, color.Black)))
+	for kind, o := range map[string]Params{"webp": {Reencode: true, Larger: true}, "recipe": {Recipe: &Recipe{Width: 300, Split: true, Black: 100, Yellow: true}}} {
+		writeCBZ(t, p, map[string]string{"1.png": wide, "2.webp": moving, "3.png": wide})
+		if r := runNow(t, a, kind, o, p)[0]; r.state != "ok" || r.Changed != 2 {
+			t.Errorf("%s: %+v", kind, r)
+		}
+		whole := false
+		for _, e := range pagesOf(t, p) {
+			b, _ := e.bytes()
+			whole = whole || string(b) == moving
+		}
+		if !whole {
+			t.Errorf("%s: the animation is gone", kind)
+		}
+	}
+	if still, err := encodeWebP([]byte(photo(1)), 90); err != nil || movingWebP(still) {
+		t.Errorf("a still page: %v", err)
+	}
 }
 
 func TestWebPOptions(t *testing.T) {

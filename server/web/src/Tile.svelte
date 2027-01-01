@@ -11,10 +11,12 @@
 
 <li class={{ selecting }} {...rest} {@attach near(() => (ready = true))}>
 {#if ready}
+  <!-- While something is selected a double click only selects twice. Its second tap
+       (detail 2) never opens: the first may have just emptied the selection. -->
   <button
     type="button" class="tile plain" aria-pressed={selected} {title}
-    onclick={(e) => ((phone.current || e.pointerType === 'touch') && !selecting ? onopen(e) : onselect(e))}
-    ondblclick={onopen} oncontextmenu={onmenu}
+    onclick={(e) => ((phone.current || e.pointerType === 'touch') && !selecting && e.detail < 2 ? onopen(e) : onselect(e))}
+    ondblclick={(e) => selecting || onopen(e)} oncontextmenu={onmenu}
     onkeydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); onopen(e) } }}
   >
     <span class={['frame', { selected }]} style:filter={filter}>

@@ -206,6 +206,10 @@ Decisions:
   which the page calls. Whatever closes with the back gesture must be a dialog or
   go through `onBack`. The app stays at target SDK 36: from 37 on the local
   network takes a permission.
+- **The Android app updates itself from the latest release** (`Update.kt`): every
+  release of the server must carry `cbzmanager-android-X.Y.Z.apk`, signed with the
+  same key, or the app finds nothing. Its version is its own and grows only when
+  the app changes.
 - **EXIF rotation is applied when decoding** (`upright`), since browsers do it.
 - A series that cannot be read, or a library that suddenly looks empty, keeps
   its index: an unmounted share must not look like deleted files.

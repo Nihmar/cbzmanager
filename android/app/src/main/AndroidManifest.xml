@@ -2,6 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" /> <!-- its own updates -->
 
     <!-- The server speaks plain HTTP. No backup: it would carry the session away. -->
     <application
@@ -23,5 +24,6 @@
             </intent-filter>
             <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
         </activity>
+        <receiver android:name=".InstallAnswer" android:exported="false" />
     </application>
 </manifest>

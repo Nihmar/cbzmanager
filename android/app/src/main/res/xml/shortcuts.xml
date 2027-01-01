@@ -9,4 +9,13 @@
             android:targetClass="app.cbzmanager.server.MainActivity"
             android:targetPackage="app.cbzmanager.server" />
     </shortcut>
+    <shortcut
+        android:icon="@mipmap/icon"
+        android:shortcutId="update"
+        android:shortcutShortLabel="@string/check">
+        <intent
+            android:action="app.cbzmanager.server.UPDATE"
+            android:targetClass="app.cbzmanager.server.MainActivity"
+            android:targetPackage="app.cbzmanager.server" />
+    </shortcut>
 </shortcuts>

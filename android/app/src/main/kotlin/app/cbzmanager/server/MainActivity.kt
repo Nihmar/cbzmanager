@@ -2,6 +2,7 @@ package app.cbzmanager.server
 
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.app.AlertDialog
 import android.app.DownloadManager
 import android.content.ActivityNotFoundException
 import android.content.ContentValues
@@ -39,11 +40,14 @@ import android.widget.FrameLayout
 import android.widget.TextView
 import android.widget.Toast
 import android.window.OnBackInvokedDispatcher
+import org.json.JSONException
 import java.io.IOException
 import kotlin.concurrent.thread
 
 private const val CHANGE = "app.cbzmanager.server.CHANGE"
+private const val UPDATE = "app.cbzmanager.server.UPDATE"
 private const val FILES = 1
+private const val DAY = 24 * 60 * 60 * 1000L
 
 /** The interface of the server on the whole screen, and the form for its address. */
 class MainActivity : Activity() {
@@ -70,6 +74,7 @@ class MainActivity : Activity() {
             onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, ::back)
         }
 
+        if (intent.action == UPDATE && state == null) checkUpdate(asked = true)
         val server = server
         if (server == null || intent.action == CHANGE) return setup()
         // Any app can start this one: only pages of the server are opened.
@@ -316,6 +321,54 @@ class MainActivity : Activity() {
 
     private fun say(text: Int, vararg with: Any) = Toast.makeText(this, getString(text, *with), Toast.LENGTH_LONG).show()
 
+    // ── Updates of the app ──────────────────────────────────────────────────
+
+    private var checking = false
+
+    /** Once a day by itself, in silence unless there is one; or when asked from the icon. */
+    private fun checkUpdate(asked: Boolean = false) {
+        if (checking) return
+        checking = true
+        val current = packageManager.getPackageInfo(packageName, 0).versionName!!
+        thread {
+            val found = try {
+                Result.success(findUpdate(current))
+            } catch (e: IOException) {
+                Result.failure(e)
+            } catch (e: JSONException) {
+                Result.failure(e)
+            }
+            if (found.isSuccess) saved.edit().putLong("checked", System.currentTimeMillis()).apply()
+            runOnUiThread {
+                checking = false
+                if (isDestroyed) return@runOnUiThread
+                val update = found.getOrNull()
+                when {
+                    update != null -> offer(update)
+                    asked && found.isSuccess -> say(R.string.uptodate, current)
+                    asked -> say(R.string.unchecked)
+                }
+            }
+        }
+    }
+
+    private fun offer(update: Update) {
+        AlertDialog.Builder(this)
+            .setMessage(getString(R.string.available, update.version))
+            .setNegativeButton(R.string.later, null)
+            .setPositiveButton(R.string.update) { _, _ ->
+                say(R.string.downloading, "cbzmanager ${update.version}")
+                thread {
+                    try {
+                        install(applicationContext, update)
+                    } catch (_: IOException) {
+                        runOnUiThread { say(R.string.notupdated) }
+                    }
+                }
+            }
+            .show()
+    }
+
     // ── The back gesture and the life of the app ────────────────────────────
 
     /** First what is open in the page (server/web/src/back.js), then the page before, then out. */
@@ -344,6 +397,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         web?.onResume()
+        if (System.currentTimeMillis() - saved.getLong("checked", 0) > DAY) checkUpdate()
     }
 
     override fun onPause() {

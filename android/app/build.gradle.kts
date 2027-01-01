@@ -16,8 +16,8 @@ android {
         applicationId = "app.cbzmanager.server"
         minSdk = 30
         targetSdk = 36 // from 37 on the local network takes a permission (ACCESS_LOCAL_NETWORK)
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
     }
 
     signingConfigs {

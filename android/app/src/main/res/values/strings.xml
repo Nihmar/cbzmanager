@@ -13,4 +13,11 @@
     <string name="saved">Saved in Downloads: %s</string>
     <string name="failed">Not saved: %s</string>
     <string name="noapp">No app can open this</string>
+    <string name="check">Check for updates</string>
+    <string name="available">Version %s of the app is out</string>
+    <string name="update">Update</string>
+    <string name="later">Later</string>
+    <string name="uptodate">The app is up to date (%s)</string>
+    <string name="unchecked">GitHub does not answer: try again later</string>
+    <string name="notupdated">The app was not updated</string>
 </resources>

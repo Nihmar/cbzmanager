@@ -8,12 +8,20 @@ On the first start write the address of the computer, such as `192.168.1.10` or
 its name in Tailscale. To change it, keep the icon pressed and choose *Change
 server*.
 
+Once a day it asks GitHub whether a newer app is out, and offers to install it:
+the download is checked against the checksum of the release, and Android asks
+before installing. *Check for updates* is behind the icon too.
+
 ## Build
 
 ```bash
 cd android
 ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleRelease
 ```
+
+Raise `versionCode` and `versionName` when the app changes, and attach the APK to
+every release of the server as `cbzmanager-android-X.Y.Z.apk`: the app looks for
+it in the latest one.
 
 The APK is `app/build/outputs/apk/release/app-release.apk`. Gradle needs a JDK
 from 17 to 25 and the Android SDK (`ANDROID_HOME`).

@@ -272,7 +272,7 @@ func applyRecipe(t *task, p string) (Result, error) {
 			return err
 		}
 		m, format, err := decode(data)
-		if err != nil || format == "gif" { // damaged, or perhaps animated
+		if err != nil || format == "gif" || movingWebP(data) { // damaged, or perhaps animated
 			return nil
 		}
 		for _, piece := range t.Recipe.at(from+i).cook(m, d.use() != leftToRight).Pieces {
@@ -356,7 +356,7 @@ func (a *App) tryRecipe(r *http.Request) (any, error) {
 	if err != nil {
 		return nil, userError(errText(err))
 	}
-	if format == "gif" {
+	if format == "gif" || movingWebP(data) {
 		in.Recipe = Recipe{}
 	}
 	c := in.Recipe.at(in.N).cook(m, d.use() != leftToRight)

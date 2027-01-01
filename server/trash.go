@@ -489,6 +489,19 @@ func (a *App) rename(path, name string) (string, error) {
 			return "", err
 		}
 	}
+	// So do its earlier versions in the trash, what the user chose to ignore and
+	// the merge that made it, or undoing would leave it beside what comes back.
+	// A file that was only removed is another one, and a renaming keeps the old
+	// names to go back to.
+	for _, q := range []string{
+		`UPDATE trash SET path = ?1 WHERE path = ?2 AND hash <> ''`,
+		`UPDATE OR REPLACE ignored SET path = ?1 WHERE path = ?2`,
+		`UPDATE job_items SET path = ?1 WHERE path = ?2 AND job IN (SELECT id FROM jobs WHERE kind = 'merge')`,
+	} {
+		if _, err := a.db.Exec(q, target, path); err != nil {
+			return "", err
+		}
+	}
 	a.touch(path)
 	a.touch(target)
 	return target, nil

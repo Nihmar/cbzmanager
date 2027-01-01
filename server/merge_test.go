@@ -62,6 +62,22 @@ func seriesTag(name string) string {
 	return strings.TrimSuffix(name[strings.LastIndex(name, " - ")+3:], ".cbz")
 }
 
+func TestVolumesOf(t *testing.T) {
+	for _, c := range []struct {
+		names          []string
+		count, highest int
+	}{
+		{nil, 0, 0},
+		{[]string{"S V001.cbz", "S V003.cbz", "S V002 bis.cbz", "T V009.cbz", "S - 0020.cbz"}, 2, 3},
+		{[]string{"S V001.cbr", "S V002.cbr", "S - 0015.cbz"}, 2, 2},
+		{[]string{"S V001.cbr", "S V001.cbz", "S V002.cbr"}, 2, 2}, // one was converted
+	} {
+		if count, highest := volumesOf(c.names, "S"); count != c.count || highest != c.highest {
+			t.Errorf("%v: %d %d", c.names, count, highest)
+		}
+	}
+}
+
 func TestSuggest(t *testing.T) {
 	for _, c := range []struct {
 		covers string // the grade of every chapter
@@ -192,6 +208,28 @@ func TestUndoKeepsVolumesWithMissingChapters(t *testing.T) {
 	}
 	want := []string{"S - 0001.cbz", "S - 0002.cbz", "S - 0004.cbz", "S - 0005.cbz", "S - 0006.cbz", "S V002.cbz"}
 	if names, _ := archiveNames(dir); !slices.Equal(names, want) {
+		t.Errorf("%v", names)
+	}
+}
+
+func TestUndoFindsRenamedVolumes(t *testing.T) {
+	a, dir, id := finishedMerge(t)
+	startLanes(t, a)
+	first, second := filepath.Join(dir, "S V001.cbz"), filepath.Join(dir, "S V002.cbz")
+	if _, err := a.rename(first, "Other V001.cbz"); err != nil {
+		t.Fatal(err)
+	}
+	job, err := a.enqueue("rename", "", "S", []string{second}, Params{Names: []string{"Other V002.cbz"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r := waitJob(t, a, job); r[0].path != second {
+		t.Errorf("a renaming must remember the old name: %+v", r)
+	}
+	if n, err := a.undoMerge(fmt.Sprint(id)); n != 6 || err != nil {
+		t.Errorf("undo: %d %v", n, err)
+	}
+	if names, _ := archiveNames(dir); len(names) != 6 || names[0] != "S - 0001.cbz" {
 		t.Errorf("%v", names)
 	}
 }

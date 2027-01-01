@@ -110,6 +110,8 @@ Decisions:
 - **A merge is all or nothing**: the chapters leave only after every volume was
   written and read back; an error or a cancellation removes the new volumes.
   A chapter without images is an error, not an empty part.
+- **CBR volumes count when numbering** (`volumesOf`), unlike in the Lazarus app:
+  a merge would otherwise make V001 again beside V001.cbr.
 - **WebP colours**: the decoder returns limited-range YUV in Go's full-range
   type, so `decode` converts it (`studioRange`). Never use its output directly.
 - **Pages are always taken in name order**, also where the Lazarus app used the

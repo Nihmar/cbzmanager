@@ -135,9 +135,11 @@
     sel.set(list.slice(0, pics.length).map((p) => p.id))
   }
   async function addFiles(files) {
+    const p = path
     const pics = []
     for (const file of files) {
-      const r = await attempt(() => api('POST', 'edit/add', { path }, file))
+      const r = await attempt(() => api('POST', 'edit/add', { path: p }, file))
+      if (p !== path) return // another file was opened
       if (r) pics.push(r)
     }
     if (pics.length) insertFront(pics)

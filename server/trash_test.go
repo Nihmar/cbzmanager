@@ -86,6 +86,40 @@ func TestRestoreOverAnotherFile(t *testing.T) {
 	}
 }
 
+// The original of a renamed file takes its place. A file that was only removed
+// keeps its own name: another one may have had it since.
+func TestRestoreAfterRenaming(t *testing.T) {
+	a, dir := trashFixture(t, "S - 0001.cbz")
+	p := filepath.Join(dir, "S - 0001.cbz")
+	writeCBZ(t, p, map[string]string{"a.gif": gifPage + "second"})
+	second := read(t, p)
+	writeCBZ(t, filepath.Join(dir, "new"), map[string]string{"a.gif": gifPage + "third"})
+	data := []byte(read(t, filepath.Join(dir, "new")))
+	if err := a.replace(2, "edit", p, "", data, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.ignore("copies", p, true); err != nil {
+		t.Fatal(err)
+	}
+	to, err := a.rename(p, "S - 0009.cbz")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n, err := a.restore(`batch = 2`); n != 1 || err != nil {
+		t.Fatal(n, err)
+	}
+	if names, _ := archiveNames(dir); !slices.Equal(names, []string{"S - 0009.cbz"}) || read(t, to) != second {
+		t.Errorf("%v", names)
+	}
+	if n, err := a.restore(`batch = 1`); n != 1 || err != nil || read(t, p) != "0123456789" || read(t, to) != second {
+		t.Error("the removed file must come back under its own name", n, err)
+	}
+	var kept string
+	if a.db.QueryRow(`SELECT path FROM ignored`).Scan(&kept); kept != to {
+		t.Errorf("ignored: %s", kept)
+	}
+}
+
 func TestPurge(t *testing.T) {
 	a, _ := trashFixture(t, "a.cbz", "b.cbz")
 	rows, _ := a.trashRows(`path LIKE '%a.cbz'`)

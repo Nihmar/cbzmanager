@@ -93,10 +93,10 @@
 
   async function make() {
     const p = path
-    let done = 0
-    for (const v of ready) {
+    let done = 0, failed = ''
+    for (const v of ready) { // one that fails does not stop the others
       busy = v.path
-      const ok = await attempt(async () => {
+      try {
         const draft = await api('GET', 'edit', { path: v.path })
         if (draft.state) throw new Error(`${base(v.path)}: ${t('hasDraft')}`) // saving would lose it
         const canvas = document.createElement('canvas')
@@ -106,13 +106,14 @@
         if (d.file.etag !== v.etag) throw new Error(t('err_changed'))
         const pic = await api('POST', 'edit/add', { path: v.path }, data)
         await api('POST', 'edit/save', { path: v.path }, { etag: v.etag, pages: [{ picture: pic.picture, name: 'zcover' + pic.ext }, ...d.pages.map((x, n) => ({ n, name: x.name }))] })
-      })
-      if (!ok || p !== path) break
-      done++
+        done++
+      } catch (e) { failed = e.message }
+      if (p !== path) break
     }
     busy = ''
     live.changes++ // what was put off while it was busy
-    if (done) toast(`${count(done, 'coverMade', 'coversMade')}. ${t('originalsToTrash')}`)
+    if (failed) toast(failed, true)
+    else if (done) toast(`${count(done, 'coverMade', 'coversMade')}. ${t('originalsToTrash')}`)
   }
 </script>
 

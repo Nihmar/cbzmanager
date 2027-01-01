@@ -184,7 +184,16 @@ func (t *task) webpPages(pages []entry) (changed int, err error) {
 
 var errKeep = errors.New("better left as it is")
 
+// movingWebP says whether a page is an animated WebP. Decoding one gives only
+// its first picture, so whoever encodes pages again must leave it alone.
+func movingWebP(page []byte) bool {
+	return len(page) > 20 && string(page[:4]) == "RIFF" && string(page[8:16]) == "WEBPVP8X" && page[20]&2 != 0
+}
+
 func encodeWebP(page []byte, quality int) ([]byte, error) {
+	if movingWebP(page) {
+		return nil, errKeep
+	}
 	m, format, err := decode(page)
 	if err != nil {
 		return nil, err

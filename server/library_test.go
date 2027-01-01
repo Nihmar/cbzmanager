@@ -313,6 +313,88 @@ func TestLibrariesMustNotOverlap(t *testing.T) {
 	}
 }
 
+// duringScan runs f while a library of many series is being read.
+func duringScan(t *testing.T, a *App, f func()) {
+	t.Helper()
+	ended := make(chan error, 1)
+	go func() { _, err := a.Scan(); ended <- err }()
+	for running := false; !running; {
+		a.mu.Lock()
+		running = a.scanning
+		a.mu.Unlock()
+	}
+	f()
+	if err := <-ended; err != nil {
+		t.Error(err)
+	}
+}
+
+func manySeries(t *testing.T) string {
+	t.Helper()
+	root := t.TempDir()
+	for n := range 400 {
+		dir := filepath.Join(root, fmt.Sprint("S", n))
+		os.Mkdir(dir, 0o755)
+		os.WriteFile(filepath.Join(dir, "S - 0001.cbz"), nil, 0o644)
+	}
+	return root
+}
+
+func TestLibraryRemovedWhileScanned(t *testing.T) {
+	root := manySeries(t)
+	a := testApp(t, root)
+	duringScan(t, a, func() {
+		if err := a.removeLibrary(root); err != nil {
+			t.Error(err)
+		}
+	})
+	if s, _ := a.Series(); len(s) != 0 {
+		t.Errorf("%d series of a library that is gone", len(s))
+	}
+	// Those an earlier version left.
+	a.db.Exec(`INSERT INTO files VALUES ('/old/S/S V001.cbz', '/old', '/old/S', 'volume', 1, 1, 1)`)
+	mustScan(t, a)
+	if s, _ := a.Series(); len(s) != 0 {
+		t.Errorf("%+v", s)
+	}
+}
+
+func TestLibraryAddedWhileScanning(t *testing.T) {
+	a := testApp(t, manySeries(t))
+	other := t.TempDir()
+	writeCBZ(t, filepath.Join(other, "New", "New V001.cbz"), map[string]string{"a.gif": gifPage})
+	duringScan(t, a, func() {
+		if err := a.addLibrary(other); err != nil {
+			t.Error(err)
+		}
+		a.scanAndLog() // as the page does: refused, or a scan of its own
+	})
+	if s, _ := a.Series(); len(s) != 401 {
+		t.Errorf("%d series", len(s))
+	}
+}
+
+func TestJobForALinkedLibrary(t *testing.T) {
+	dir := t.TempDir()
+	root := filepath.Join(dir, "link")
+	writeCBZ(t, filepath.Join(dir, "real", "S", "S V001.cbz"), map[string]string{"a.gif": gifPage})
+	if err := os.Symlink(filepath.Join(dir, "real"), root); err != nil {
+		t.Skip(err)
+	}
+	a := testApp(t, root)
+	mustScan(t, a)
+	every := func(string) bool { return true }
+	got, err := a.expand([]string{root}, every, "1")
+	if err != nil || len(got) != 1 || got[0] != filepath.Join(root, "S", "S V001.cbz") {
+		t.Errorf("%v %v", got, err)
+	}
+	// A link anywhere else is still refused.
+	os.Symlink(filepath.Join(dir, "real", "S"), filepath.Join(dir, "real", "T"))
+	if _, err := a.expand([]string{filepath.Join(root, "T")}, every, "1"); !errors.Is(err, errForbidden) {
+		t.Errorf("a link in the library: %v", err)
+	}
+}
+
 // A share that is mounted later must not keep the server from starting.
 func TestKnownLibraryMayBeOffline(t *testing.T) {
 	a, root := testLibrary(t)

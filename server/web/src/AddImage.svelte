@@ -1,4 +1,5 @@
 <script>
+  import { onDestroy } from 'svelte'
   import { api, attempt, base, phone, url } from './app.svelte.js'
   import { onBack } from './back.js'
   import Header from './Header.svelte'
@@ -35,11 +36,13 @@
     try { found = await api('GET', 'images', { source, q }) } catch (e) { error = e.message }
     busy = false
   }
+  let closed = false
+  onDestroy(() => (closed = true))
   async function add() {
     busy = true
     const pic = await attempt(() => api('POST', 'edit/fetch', { path }, { url: picked.url }))
     busy = false
-    if (pic) onadd(pic, replace)
+    if (pic && !closed) onadd(pic, replace)
   }
   const license = (l) => (['publisher', 'publicdomain', 'copyright', ''].includes(l) ? t('license_' + (l || 'none')) : l)
 </script>

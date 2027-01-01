@@ -1,12 +1,14 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
 	"log"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -59,6 +61,7 @@ var errScanning = errors.New("a scan is already running")
 
 // Scan brings the index in line with the disk. It only reads. What cannot be
 // read keeps its old entries, so a network hiccup never empties the library.
+// A library added meanwhile is read too.
 func (a *App) Scan() (*ScanResult, error) {
 	a.mu.Lock()
 	if a.scanning {
@@ -71,19 +74,27 @@ func (a *App) Scan() (*ScanResult, error) {
 	start := time.Now()
 	res := &ScanResult{Errors: []string{}}
 	var err error
-	for _, root := range a.Settings().Libraries {
+	for done := map[string]bool{}; ; {
+		err = errors.Join(err, a.dropStrangers())
+		a.mu.Lock()
+		i := slices.IndexFunc(a.settings.Libraries, func(l string) bool { return !done[l] })
+		if i < 0 {
+			break // and keep the lock: a library added from now on finds no scan running
+		}
+		root := a.settings.Libraries[i]
+		a.mu.Unlock()
+		done[root] = true
 		if e := a.scanRoot(root, res); e != nil {
 			err = errors.Join(err, fmt.Errorf("%s: %w", root, e))
 		}
 	}
+	defer a.mu.Unlock()
 	res.Finished = time.Now()
 	res.Millis = time.Since(start).Milliseconds()
 	if res.Added+res.Changed+res.Removed > 0 {
 		a.changes.Add(1)
 	}
 
-	a.mu.Lock()
-	defer a.mu.Unlock()
 	a.scanning = false
 	a.lastErr = ""
 	if err != nil {
@@ -92,6 +103,20 @@ func (a *App) Scan() (*ScanResult, error) {
 	}
 	a.last = res
 	return res, nil
+}
+
+// dropStrangers forgets the files of what is no library any more: one removed
+// while it was being read has them back in the index.
+func (a *App) dropStrangers() error {
+	js, _ := json.Marshal(append([]string{}, a.Settings().Libraries...))
+	r, err := a.db.Exec(`DELETE FROM files WHERE root NOT IN (SELECT value FROM json_each(?))`, string(js))
+	if err != nil {
+		return err
+	}
+	if n, _ := r.RowsAffected(); n > 0 {
+		a.changes.Add(1)
+	}
+	return nil
 }
 
 func (a *App) scanAndLog() {

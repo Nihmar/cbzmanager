@@ -10,16 +10,20 @@ export const app = $state({ login: false, offline: false, toast: null, question:
 // What the server is doing, pushed by it: see follow().
 export const live = $state({ version: '', changes: 0, scanning: false, bad: 0, trash: 0, active: [], recent: [] })
 
-let events
+// Only the tab being looked at listens: a browser opens six connections to a
+// server, and six tabs would leave none for pages and saves.
+let events, again
 export function follow() {
+  clearTimeout(again)
   events?.close()
+  if (app.login || document.hidden) return
   events = new EventSource('/api/events')
   events.onmessage = (e) => { app.offline = false; Object.assign(live, JSON.parse(e.data)) }
   // The browser reconnects by itself, except after an answer such as 401.
   events.onerror = () => {
     if (events.readyState !== EventSource.CLOSED) return
     api('GET', 'status').catch(() => {})
-    setTimeout(() => { if (!app.login) follow() }, 5000)
+    again = setTimeout(follow, 5000)
   }
 }
 

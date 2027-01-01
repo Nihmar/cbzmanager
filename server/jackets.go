@@ -38,7 +38,7 @@ func (a *App) jackets(series string) ([]Jacket, error) {
 			out[i].Bare = false
 		}
 	}
-	return out, nil
+	return slices.DeleteFunc(out, func(j Jacket) bool { return !isCBZ(j.Path) }), nil // a CBR cannot be changed
 }
 
 // gradeAll gets many small pictures at once; nil for those that cannot be made.

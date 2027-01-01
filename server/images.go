@@ -193,7 +193,7 @@ func scale(src image.Image, r image.Rectangle, w, h int) *image.RGBA {
 func liveliest(m *image.RGBA) *image.RGBA {
 	w, h := m.Rect.Dx(), m.Rect.Dx()*440/300
 	best, top := -1.0, 0
-	for y := 0; y+h <= m.Rect.Dy(); y += h / 4 {
+	for y := 0; y+h <= m.Rect.Dy(); y += max(1, h/4) {
 		var n, sum, squares float64
 		for i := y * m.Stride; i < (y+h)*m.Stride; i += 4 * 7 {
 			l := float64(m.Pix[i]) + float64(m.Pix[i+1]) + float64(m.Pix[i+2])

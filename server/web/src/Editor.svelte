@@ -1,4 +1,5 @@
 <script>
+  import { onDestroy } from 'svelte'
   import { api, attempt, phone } from './app.svelte.js'
   import { onBack } from './back.js'
   import { gutters, isNeutral, levels, matrix, neutral, svgMatrix } from './colours.js'
@@ -26,6 +27,7 @@
   let img = $state()
   let frame = $state()
   let stopped = false
+  onDestroy(() => (stopped = true)) // the back gesture, or another file opened
 
   function loaded(e) {
     if (!single) return

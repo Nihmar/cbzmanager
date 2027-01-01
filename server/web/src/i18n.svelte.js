@@ -83,6 +83,8 @@ export const words = {
   running: ['Running', 'In corso'], queue: ['Queue', 'In coda'], finished: ['Finished', 'Finite'], noJobs: ['Nothing is running.', 'Nessuna attività in corso.'],
   state_running: ['running', 'in corso'], state_queued: ['queued', 'in coda'], state_paused: ['paused', 'in pausa'], state_done: ['finished', 'finita'], state_cancelled: ['cancelled', 'annullata'],
   waitingNight: ['waits for the night hours', 'aspetta le ore notturne'], job_validate: ['Validation', 'Validazione'], job_webp: ['WebP conversion', 'Conversione WebP'], job_cbr: ['CBR to CBZ', 'Da CBR a CBZ'],
+  androidApp: ['Android app', 'App Android'], checkUpdates: ['Check for updates', 'Cerca aggiornamenti'],
+  updatesHint: ['The app also looks for a new version once a day, and always asks before installing it.', 'L’app cerca una nuova versione anche da sola, una volta al giorno, e chiede sempre prima di installarla.'],
   version: ['Version', 'Versione'], job_rename: ['File renaming', 'Rinomina file'], renameAll: ['Rename files', 'Rinomina file'], seriesName: ['Name of the series', 'Nome della serie'],
   keepTitles: ['Keep the titles', 'Mantieni i titoli'], keepTitlesHint: ['Without them the files can be merged into volumes, but the titles are lost', 'Senza, i file si possono unire in volumi, ma i titoli si perdono'],
   toVolumes: ['Turn into volumes', 'Converti in volumi'], toVolumesHint: ['When every file is a whole volume already', 'Quando ogni file è già un volume intero'],

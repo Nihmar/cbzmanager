@@ -317,22 +317,28 @@ class MainActivity : Activity() {
             saved.edit().putInt("colour", colour).apply()
             runOnUiThread { if (web != null) paint(colour) }
         }
+
+        @JavascriptInterface
+        fun version() = version
+
+        @JavascriptInterface
+        fun update() = runOnUiThread { checkUpdate(asked = true) }
     }
 
     private fun say(text: Int, vararg with: Any) = Toast.makeText(this, getString(text, *with), Toast.LENGTH_LONG).show()
 
     // ── Updates of the app ──────────────────────────────────────────────────
 
+    private val version by lazy { packageManager.getPackageInfo(packageName, 0).versionName!! }
     private var checking = false
 
-    /** Once a day by itself, in silence unless there is one; or when asked from the icon. */
+    /** Once a day by itself, in silence unless there is one; or when asked, from the settings or from the icon. */
     private fun checkUpdate(asked: Boolean = false) {
         if (checking) return
         checking = true
-        val current = packageManager.getPackageInfo(packageName, 0).versionName!!
         thread {
             val found = try {
-                Result.success(findUpdate(current))
+                Result.success(findUpdate(version))
             } catch (e: IOException) {
                 Result.failure(e)
             } catch (e: JSONException) {
@@ -345,7 +351,7 @@ class MainActivity : Activity() {
                 val update = found.getOrNull()
                 when {
                     update != null -> offer(update)
-                    asked && found.isSuccess -> say(R.string.uptodate, current)
+                    asked && found.isSuccess -> say(R.string.uptodate, version)
                     asked -> say(R.string.unchecked)
                 }
             }

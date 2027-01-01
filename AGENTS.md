@@ -201,9 +201,9 @@ Decisions:
 - **Sheets are dialogs** and a selection holds a `CloseWatcher`, so the back
   gesture closes them; both work over plain HTTP.
 - **The Android app is only a window on the server** (`android/`): what it shows
-  comes from `web/src`. The two meet in three places: `goBack` (`back.js`), which
-  the app asks before leaving a page, and `phoneApp.save` and `phoneApp.colour`,
-  which the page calls. Whatever closes with the back gesture must be a dialog or
+  comes from `web/src`. The two meet in `goBack` (`back.js`), which the app asks
+  before leaving a page, and in what the page calls: `phoneApp.save`, `colour`,
+  `version` and `update` (the last two only from the app 0.3.0 on). Whatever closes with the back gesture must be a dialog or
   go through `onBack`. The app stays at target SDK 36: from 37 on the local
   network takes a permission.
 - **The Android app updates itself from the latest release** (`Update.kt`): every

@@ -10,6 +10,7 @@
   let old = $state('')
   let fresh = $state('')
   let s = $derived(data?.settings)
+  const phoneApp = globalThis.phoneApp // the Android app; before 0.3.0 it has no update()
 
   async function load() {
     const r = await attempt(() => api('GET', 'settings'))
@@ -90,6 +91,15 @@
         </select>
       </label>
     </section>
+
+    {#if phoneApp?.update}
+      <section class="card col">
+        <h2>{t('androidApp')}</h2>
+        <p class="small">{t('version')} {phoneApp.version()}</p>
+        <button onclick={() => phoneApp.update()}><Icon name="rev" /> {t('checkUpdates')}</button>
+        <p class="muted small">{t('updatesHint')}</p>
+      </section>
+    {/if}
 
     <section class="card col">
       <h2>{t('readingApps')}</h2>

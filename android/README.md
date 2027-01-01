@@ -10,7 +10,8 @@ server*.
 
 Once a day it asks GitHub whether a newer app is out, and offers to install it:
 the download is checked against the checksum of the release, and Android asks
-before installing. *Check for updates* is behind the icon too.
+before installing. To check at once, use *Check for updates* in the settings or
+keep the icon pressed.
 
 ## Build
 

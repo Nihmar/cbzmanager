@@ -5,6 +5,7 @@
 | Project | Location | Status |
 |---------|----------|--------|
 | Web server (successor) | `server/` | Active: Go server + Svelte UI on port 7777, CLI, Docker |
+| Android app of the server | `android/` | Active: a WebView around the same UI, Kotlin without libraries |
 | Lazarus GUI target (active) | `/` (root) | Ported — GUI + headless CLI |
 | Flutter port | `flutter/` | Active port (engine + GUI + headless CLI) |
 | Python CLI reference | `porting/cbz_manager/` | **Not tracked** (see below) |
@@ -199,6 +200,12 @@ Decisions:
   live events never. What is under `/assets/` is kept by the browser for good.
 - **Sheets are dialogs** and a selection holds a `CloseWatcher`, so the back
   gesture closes them; both work over plain HTTP.
+- **The Android app is only a window on the server** (`android/`): what it shows
+  comes from `web/src`. The two meet in three places: `goBack` (`back.js`), which
+  the app asks before leaving a page, and `phoneApp.save` and `phoneApp.colour`,
+  which the page calls. Whatever closes with the back gesture must be a dialog or
+  go through `onBack`. The app stays at target SDK 36: from 37 on the local
+  network takes a permission.
 - **EXIF rotation is applied when decoding** (`upright`), since browsers do it.
 - A series that cannot be read, or a library that suddenly looks empty, keeps
   its index: an unmounted share must not look like deleted files.

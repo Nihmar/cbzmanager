@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app" translatable="false">cbzmanager</string>
+    <string name="address">Address of the server</string>
+    <string name="hint">The name or the number of the computer where cbzmanager runs, such as 192.168.1.10. The port is 7777 unless you write another one.</string>
+    <string name="connect">Connect</string>
+    <string name="connecting">Connecting…</string>
+    <string name="change">Change server</string>
+    <string name="invalid">This is not an address</string>
+    <string name="unreachable">The server does not answer. Is it running, and is the phone on the same network or VPN?</string>
+    <string name="stranger">Something answers at this address, but it is not cbzmanager</string>
+    <string name="downloading">Downloading: %s</string>
+    <string name="saved">Saved in Downloads: %s</string>
+    <string name="failed">Not saved: %s</string>
+    <string name="noapp">No app can open this</string>
+</resources>

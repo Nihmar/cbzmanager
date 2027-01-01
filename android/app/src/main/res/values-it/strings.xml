@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="address">Indirizzo del server</string>
+    <string name="hint">Il nome o il numero del computer su cui gira cbzmanager, per esempio 192.168.1.10. La porta è 7777, se non ne scrivi un’altra.</string>
+    <string name="connect">Collegati</string>
+    <string name="connecting">Collegamento…</string>
+    <string name="change">Cambia server</string>
+    <string name="invalid">Questo non è un indirizzo</string>
+    <string name="unreachable">Il server non risponde. È acceso, e il telefono è sulla stessa rete o VPN?</string>
+    <string name="stranger">A questo indirizzo risponde qualcosa, ma non è cbzmanager</string>
+    <string name="downloading">Scarico: %s</string>
+    <string name="saved">Salvato nei download: %s</string>
+    <string name="failed">Non salvato: %s</string>
+    <string name="noapp">Nessuna app può aprirlo</string>
+</resources>

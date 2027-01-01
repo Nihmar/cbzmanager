@@ -143,6 +143,12 @@ func TestCoverOfAStrip(t *testing.T) {
 	if got.Rect != image.Rect(0, 0, 300, 440) || got.RGBAAt(0, 5).R != 0 || got.RGBAAt(0, 425).R != 0 {
 		t.Errorf("%v", got.Rect)
 	}
+	// So narrow that a quarter of the height is nothing.
+	for w := 1; w < 4; w++ {
+		if got := liveliest(image.NewRGBA(image.Rect(0, 0, w, 400))); got.Rect.Dx() != w {
+			t.Errorf("%d: %v", w, got.Rect)
+		}
+	}
 }
 
 func TestPageSizes(t *testing.T) {

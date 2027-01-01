@@ -25,6 +25,7 @@
     api('GET', 'merge/all').then((r) => {
       for (const x of r) if (rows?.find((y) => y.path === x.path)?.mark !== x.mark) { typed.delete(x.path); chapters.delete(x.path) }
       rows = r
+      error = ''
       for (const p of chosen) if (!r.some((x) => x.path === p)) chosen.delete(p)
     }, (e) => (error = e.message))
   })

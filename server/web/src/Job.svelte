@@ -58,9 +58,12 @@
     // A leading quote keeps a spreadsheet from running a name as a formula.
     const cell = (v) => `"${String(v ?? '').replace(/^(?=[=+@\t\r-])/, "'").replaceAll('"', '""')}"`
     const lines = [['path', 'outcome', 'note', 'before', 'after'], ...all.items.map((i) => [j.kind === 'rename' && i.output ? i.output : i.path, i.state, note(i), i.before, i.after])]
+    const text = '\ufeff' + lines.map((l) => l.map(cell).join(',')).join('\r\n')
+    const name = `cbzmanager-${j.kind}-${id}.csv`
+    if (globalThis.phoneApp) return phoneApp.save(name, text) // the Android app cannot download what the page makes
     const a = document.createElement('a')
-    a.href = URL.createObjectURL(new Blob(['\ufeff', lines.map((l) => l.map(cell).join(',')).join('\r\n')], { type: 'text/csv' }))
-    a.download = `cbzmanager-${j.kind}-${id}.csv`
+    a.href = URL.createObjectURL(new Blob([text], { type: 'text/csv' }))
+    a.download = name
     a.click()
     setTimeout(() => URL.revokeObjectURL(a.href), 1000)
   }

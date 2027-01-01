@@ -104,6 +104,11 @@ VPN such as Tailscale, where it answers on `http://<name-of-the-computer>:7777`.
 **Do not open the port to the internet.** To answer only on Tailscale, listen
 on its address: `-listen 100.x.y.z:7777`.
 
+### Android app
+
+[`android/`](../android/) is a small app that opens this interface on the whole
+screen, without the bars of the browser. It works over plain HTTP too.
+
 ### Reading apps
 
 Any app that knows OPDS catalogues can use `http://<name-of-the-computer>:7777/opds`

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:icon="@mipmap/icon"
+        android:shortcutId="server"
+        android:shortcutShortLabel="@string/change">
+        <intent
+            android:action="app.cbzmanager.server.CHANGE"
+            android:targetClass="app.cbzmanager.server.MainActivity"
+            android:targetPackage="app.cbzmanager.server" />
+    </shortcut>
+    <shortcut
+        android:icon="@mipmap/icon"
+        android:shortcutId="update"
+        android:shortcutShortLabel="@string/check">
+        <intent
+            android:action="app.cbzmanager.server.UPDATE"
+            android:targetClass="app.cbzmanager.server.MainActivity"
+            android:targetPackage="app.cbzmanager.server" />
+    </shortcut>
+</shortcuts>

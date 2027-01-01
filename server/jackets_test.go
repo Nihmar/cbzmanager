@@ -6,7 +6,9 @@ import (
 	"image"
 	"image/color"
 	"image/draw"
+	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -90,6 +92,12 @@ func TestJackets(t *testing.T) {
 	volume(2, plain)
 	mustScan(t, a)
 	if list, _ = a.jackets(dir); list[2].Bare {
+		t.Errorf("%+v", list)
+	}
+	// Nothing can be added to a CBR.
+	os.Rename(bare, strings.TrimSuffix(bare, "z")+"r")
+	mustScan(t, a)
+	if list, _ = a.jackets(dir); len(list) != 2 {
 		t.Errorf("%+v", list)
 	}
 	if list, err := a.jackets(root); len(list) != 0 || err != nil {

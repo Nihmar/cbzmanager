@@ -106,3 +106,36 @@ func TestJackets(t *testing.T) {
 	c.do("GET", "jackets", with("path", "/"), "", 403)
 	c.do("GET", "drawings", with("path", filepath.Join(dir, "no.cbz")), "", 404)
 }
+
+func TestFronts(t *testing.T) {
+	root := t.TempDir()
+	a := testApp(t, root)
+	red := color.RGBA{220, 40, 30, 255}
+	write := func(name string, first string) {
+		writeCBZ(t, filepath.Join(root, name), map[string]string{"1.png": first, "2.png": string(pngOf(comicPage(3, 40)))})
+	}
+	want := map[string]bool{"Cover": true, "Jacket": true, "Drawn": false, "Strip": false, "Slice": false, "Banner": false}
+	write("Cover/Cover V001.cbz", pngPage(t, 300, 450, red))
+	write("Cover/Cover V002.cbz", string(pngOf(comicPage(3, 40))))
+	write("Cover/Cover - 0001.cbz", string(pngOf(comicPage(3, 40))))
+	write("Jacket/Jacket V001.cbz", pngPage(t, 660, 450, red))
+	write("Drawn/Drawn - 0001.cbz", string(pngOf(comicPage(3, 40))))
+	write("Strip/Strip - 0001.cbz", pngPage(t, 300, 2000, red))
+	write("Slice/Slice - 0001.cbz", pngPage(t, 800, 1280, red))
+	write("Banner/Banner - 0001.cbz", pngPage(t, 1400, 500, red))
+	writeCBZ(t, filepath.Join(root, "Rar", "Rar V001.cbr"), map[string]string{"1.png": "x"})
+	mustScan(t, a)
+	var list []Front
+	json.Unmarshal(newClient(t, a).request("GET", "fronts", nil, "").Body.Bytes(), &list)
+	if len(list) != len(want) {
+		t.Fatalf("%+v", list)
+	}
+	for _, f := range list {
+		if cover, known := want[f.Name]; !known || f.Cover != cover || f.Etag == "" || filepath.Dir(f.File) != f.Path {
+			t.Errorf("%+v", f)
+		}
+	}
+	if list[1].File != filepath.Join(root, "Cover", "Cover V001.cbz") {
+		t.Errorf("%+v", list[1])
+	}
+}

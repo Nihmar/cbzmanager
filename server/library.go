@@ -408,12 +408,11 @@ func (a *App) shelves(series string) ([]Shelf, error) {
 	return out, rows.Err()
 }
 
-// coverFile picks the archive whose first page stands for a series: the first
-// volume, else the first chapter, else the first name.
+// coverOrder puts first the archive whose first page stands for a series: the
+// first volume, else the first chapter, else the first name.
+const coverOrder = `CASE kind WHEN 'volume' THEN 0 WHEN 'chapter' THEN 1 WHEN 'backup' THEN 3 ELSE 2 END, number, path`
+
 func (a *App) coverFile(series string) (path string, err error) {
-	err = a.db.QueryRow(`
-		SELECT path FROM files WHERE series = ?
-		ORDER BY CASE kind WHEN 'volume' THEN 0 WHEN 'chapter' THEN 1 WHEN 'backup' THEN 3 ELSE 2 END,
-		         number, path LIMIT 1`, series).Scan(&path)
+	err = a.db.QueryRow(`SELECT path FROM files WHERE series = ? ORDER BY `+coverOrder+` LIMIT 1`, series).Scan(&path)
 	return path, err
 }

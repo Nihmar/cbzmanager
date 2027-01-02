@@ -452,6 +452,7 @@ type item struct {
 	n     int
 	path  string
 	state string
+	bare  bool // done, as settle says; what was done is still to be stored
 	Result
 }
 
@@ -468,6 +469,7 @@ func (a *App) items(where string, args ...any) ([]item, error) {
 		if err := rows.Scan(&i.n, &i.path, &i.state, &js); err != nil {
 			return nil, err
 		}
+		i.bare = js == "{}"
 		if js != "" {
 			if err := json.Unmarshal([]byte(js), &i.Result); err != nil {
 				return nil, err

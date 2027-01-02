@@ -373,3 +373,19 @@ func TestCommandLineOutlivesTheServer(t *testing.T) {
 		t.Fatal("it waits for ever")
 	}
 }
+
+// A file counts as done as soon as it is written; what was done to it follows.
+func TestCommandWaitsForTheResult(t *testing.T) {
+	real := operations["webp"]
+	defer func() { operations["webp"] = real }()
+	operations["webp"] = operation{files: 1, run: func(t *task, p string) (Result, error) {
+		t.db.Exec(`UPDATE job_items SET state = 'ok', result = '{}' WHERE job = ? AND path = ?`, t.job, p) // as settle does
+		time.Sleep(300 * time.Millisecond)
+		return Result{Pages: 2, Changed: 2}, nil
+	}}
+	dir := filepath.Join(t.TempDir(), "S")
+	series(t, dir, 1)
+	if code, out := command(t.TempDir(), "convert-webp", dir); code != 0 || !strings.Contains(out, "S - 0001.cbz: 2 page(s) converted") {
+		t.Errorf("%d\n%s", code, out)
+	}
+}

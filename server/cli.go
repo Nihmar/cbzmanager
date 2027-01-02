@@ -242,7 +242,7 @@ func (c *console) job(kind, label string, paths []string, p Params, each func(na
 		over := j.State == "done" || j.State == "cancelled"
 		if each != nil {
 			for _, i := range items {
-				if i.state == "" {
+				if i.state == "" || i.bare && !over {
 					break
 				}
 				each(filepath.Base(i.path), i)

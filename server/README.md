@@ -33,6 +33,8 @@ this repository.
   divided, large pages reduced; set on one page, checked on a few, applied to all.
 - **Shelf**: the volumes as spines, as thick as their pages, with the gaps to fill.
 - **Map of the space**: which series take the most, and which have heavy pages.
+- **Series covers**: the series that begin without a cover, with one proposed for each from AniList,
+  MangaDex or Open Library; you tick the good ones and save them together.
 - **Matching covers**: covers in one style for the volumes that begin without one.
 - **Similar pages**: from one page of credits or advertisements to all those like
   it in the series, also when they are not the same file.

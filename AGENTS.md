@@ -196,6 +196,9 @@ Decisions:
 - **Long lists are built as empty rows** (`near`, used by `Row` and `Tile`): a
   thousand full ones stop a phone for over a second at every visit. A new long
   list of pictures goes through one of the two.
+- **The strip never writes its position while it scrolls** (`Strip.svelte`): that
+  stops the swipe under way. Only another width does it; the next file is added
+  well before the end, and the address changes once the strip rests.
 - **JSON and the interface travel compressed** (`compressed`), files, pictures and
   live events never. What is under `/assets/` is kept by the browser for good.
 - **Sheets are dialogs** and a selection holds a `CloseWatcher`, so the back

@@ -130,8 +130,10 @@
         <Row>
           <div class={['card', { on: chosen.has(f.path) }]}>
             <label class="check"><input type="checkbox" checked={chosen.has(f.path)} onchange={() => toggle(f)} /> <strong class="name">{f.name}</strong></label>
+            <!-- As in the grids: while something is selected a click selects, it does not
+                 open; nor does the second of a double one, when the first emptied the selection. -->
             <div class="pair">
-              <a href={link('folder', { path: f.path })} title={t('openSeries')}><Picture src={url('cover', { path: f.path, v: f.etag })} alt={t('firstNow')} /></a>
+              <a href={link('folder', { path: f.path })} title={picked.length ? undefined : t('openSeries')} onclick={(e) => { if (picked.length || e.detail > 1) e.preventDefault(); if (picked.length) toggle(f) }}><Picture src={url('cover', { path: f.path, v: f.etag })} alt={t('firstNow')} /></a>
               {#if best}
                 <Icon name="right" />
                 <button type="button" class="plain new" aria-pressed={chosen.has(f.path)} onclick={() => toggle(f)}><Picture src={show(best.thumb)} fit="contain" alt={best.title} /></button>

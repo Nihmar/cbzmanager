@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
+	"sync"
 	"testing"
 	"time"
 )
@@ -330,4 +332,24 @@ func TestStatusCountsTheTrash(t *testing.T) {
 	if n() != 0 || a.changes.Load() == before {
 		t.Errorf("%v after emptying it", n())
 	}
+}
+
+// Files deleted for good at the same time share the folder of the trash, which
+// each of them removes when it looks empty.
+func TestTrashFolderIsShared(t *testing.T) {
+	trash := filepath.Join(t.TempDir(), trashName)
+	var wg sync.WaitGroup
+	for n := range 4 {
+		wg.Go(func() {
+			for range 3000 {
+				stored := filepath.Join(trash, strconv.Itoa(n), "1.cbz")
+				if err := makeRoom(stored); err != nil {
+					t.Error(err)
+					return
+				}
+				removeEmpty(stored)
+			}
+		})
+	}
+	wg.Wait()
 }

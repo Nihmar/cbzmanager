@@ -213,7 +213,7 @@ func (a *App) stash(batch int64, reason, path string, size int64, hash string) (
 	name := strconv.FormatInt(time.Now().UnixNano(), 36)
 	for _, dir := range a.trashDirs(path) {
 		stored = filepath.Join(dir, name, filepath.Base(path))
-		if err = os.MkdirAll(filepath.Dir(stored), 0o755); err != nil {
+		if err = makeRoom(stored); err != nil {
 			continue
 		}
 		var r sql.Result
@@ -247,11 +247,24 @@ func (a *App) trashDirs(path string) []string {
 	return []string{own}
 }
 
+// trashFolder is held while the folder all trashed files share is made or
+// removed: it would otherwise go away under a file that is about to move there.
+var trashFolder sync.Mutex
+
+// makeRoom creates the folder a trashed file goes into.
+func makeRoom(stored string) error {
+	trashFolder.Lock()
+	defer trashFolder.Unlock()
+	return os.MkdirAll(filepath.Dir(stored), 0o755)
+}
+
 // removeEmpty drops the folders around a trashed file once they hold nothing. It
 // tells whether the file is really gone: its folder, which held nothing else,
 // cannot be removed while it is there.
 func removeEmpty(stored string) bool {
 	if err := os.Remove(filepath.Dir(stored)); err == nil || errors.Is(err, fs.ErrNotExist) {
+		trashFolder.Lock()
+		defer trashFolder.Unlock()
 		os.Remove(filepath.Dir(filepath.Dir(stored)))
 		return true
 	}

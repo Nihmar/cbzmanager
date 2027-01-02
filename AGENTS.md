@@ -81,7 +81,9 @@ first start and printed once. For UI work run `npm run dev` next to the server.
 Decisions:
 
 - **Archives are built and verified in RAM**, never through temporary files.
-  The original then moves to the trash and the new file is written.
+  The original then moves to the trash and the new file is written. What was
+  written is read back from the disk, not from memory (`uncached`): an SMB share
+  would otherwise answer with what the PC just sent.
 - **Trash with 30-day restore** replaces the `_OLD.cbz` backups: originals are
   renamed into `.cbzmanager-trash` on the same disk before the new file is
   written, and a row stored beforehand lets the next start undo an interrupted
@@ -111,6 +113,10 @@ Decisions:
 - **A merge is all or nothing**: the chapters leave only after every volume was
   written and read back; an error or a cancellation removes the new volumes.
   A chapter without images is an error, not an empty part.
+- **A merge decodes every page first** (`damagedPages`), unless a deep validation
+  already did: pages are copied as they are, checksum included, so one broken
+  inside its chapter would pass unseen and the chapter would leave. Damaged pages
+  stop the merge, and the chapter shows in Health.
 - **CBR volumes count when numbering** (`volumesOf`), unlike in the Lazarus app:
   a merge would otherwise make V001 again beside V001.cbr.
 - **WebP colours**: the decoder returns limited-range YUV in Go's full-range

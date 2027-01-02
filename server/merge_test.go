@@ -332,6 +332,44 @@ func TestMergeIsAllOrNothing(t *testing.T) {
 	check("cancelled")
 }
 
+// The chapters leave after a merge, so a broken page has to stop it: here one cut
+// short, which only decoding it can tell.
+func TestMergeRefusesDamagedPages(t *testing.T) {
+	a, dir, plan := mergeFixture(t)
+	startLanes(t, a)
+	p := filepath.Join(dir, "S - 0004.cbz")
+	whole := photo(1)
+	merge := func(second string) []item {
+		t.Helper()
+		writeCBZ(t, p, map[string]string{"1.png": whole, "2.png": second})
+		st, err := os.Stat(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		plan.Volumes[1].Etags[1], plan.Sources = etagOf(st), "delete"
+		id, err := enqueueMerge(a, dir, plan, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return waitJob(t, a, id)
+	}
+	r := merge(whole[:len(whole)/2])
+	if b := r[1].Problems; r[1].state != "error" || len(b) != 1 || b[0].Page != 2 || b[0].Name != "S - 0004.cbz: 2.png" {
+		t.Errorf("%+v", r)
+	}
+	if names, _ := archiveNames(dir); len(names) != 6 || names[0] != "S - 0001.cbz" {
+		t.Errorf("after a refusal: %v", names)
+	}
+	st, _ := os.Stat(p)
+	if i, err := a.info(p, st); err != nil || i.Depth != "deep" || len(i.Problems) != 1 {
+		t.Errorf("the damaged chapter is not remembered: %+v %v", i, err)
+	}
+	merge(whole + "another size")
+	if names, _ := archiveNames(dir); !slices.Equal(names, []string{"S V001.cbz", "S V002.cbz", "S V003.cbz"}) {
+		t.Errorf("once repaired: %v", names)
+	}
+}
+
 func (a *App) isRunning(id int64) bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()

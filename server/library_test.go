@@ -94,7 +94,7 @@ func writeCBZ(t *testing.T, p string, entries map[string]string) {
 	}
 }
 
-const gifPage = "GIF89a\x01\x00\x01\x00\x00\x00\x00;"
+const gifPage = "GIF89a\x01\x00\x01\x00\x80\x00\x00\xff\xff\xff\x00\x00\x00,\x00\x00\x00\x00\x01\x00\x01\x00\x00\x02\x02D\x01\x00;"
 
 func testLibrary(t *testing.T) (*App, string) {
 	t.Helper()

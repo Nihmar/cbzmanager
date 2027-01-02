@@ -213,6 +213,24 @@ func (plan *MergePlan) targets(dir string) (out []string) {
 	return out
 }
 
+// damagedPages decodes every page of a chapter, unless that was done already. A
+// merge copies pages as they are, so nothing else would notice a broken one, and
+// afterwards the chapter it can be downloaded again for is gone.
+func (t *task) damagedPages(p string) ([]Problem, error) {
+	check := *t
+	check.Params, check.progress = Params{Deep: true}, func(int, int) {}
+	res, err := validate(&check, p)
+	if errors.Is(err, errSkipped) {
+		err = nil
+	}
+	var out []Problem
+	for _, b := range res.Problems {
+		b.Name = strings.TrimSuffix(filepath.Base(p)+": "+b.Name, ": ")
+		out = append(out, b)
+	}
+	return out, err
+}
+
 // mergeVolume writes one volume. Its chapters are looked after later, when all
 // the volumes are there.
 func mergeVolume(t *task, target string) (Result, error) {
@@ -239,9 +257,17 @@ func mergeVolume(t *task, target string) (Result, error) {
 		if len(own) == 0 {
 			return res, userError(filepath.Base(p) + ": noimages")
 		}
+		bad, err := t.damagedPages(p)
+		if err != nil {
+			return res, err
+		}
+		res.Problems = append(res.Problems, bad...)
 		pages = append(pages, own...)
 		size += s.size
 		t.progress(i+1, 2*len(v.Chapters))
+	}
+	if len(res.Problems) > 0 {
+		return res, userError(res.Problems[0].Name + ": " + res.Problems[0].Error)
 	}
 	defer t.mem.acquire(size)()
 	res.Before, res.Pages = size, len(pages)

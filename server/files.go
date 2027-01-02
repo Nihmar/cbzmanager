@@ -51,6 +51,7 @@ func sameContent(p string, want [32]byte) error {
 		return err
 	}
 	defer f.Close()
+	uncached(f)
 	h := sha256.New()
 	if _, err := io.Copy(h, f); err != nil {
 		return err

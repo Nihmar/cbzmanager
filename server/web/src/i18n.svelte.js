@@ -118,7 +118,7 @@ export const words = {
   useSuggestion: ['Use the suggested volumes', 'Usa i confini suggeriti'], cover: ['cover', 'copertina'], leftLoose: ['Left as they are', 'Restano sciolti'],
   result: ['Result', 'Risultato'], makeInfo: ['Write a ComicInfo.xml in each volume', 'Genera ComicInfo.xml per volume'], mergedChapters: ['Merged chapters', 'Capitoli uniti'], keepThem: ['Leave them where they are', 'Lasciali dove sono'],
   afterCheck: ['Only after every volume was written and checked. If one fails, none is kept.', 'Solo dopo aver scritto e verificato tutti i volumi. Se uno fallisce non ne resta nessuno.'],
-  damagedInside: ['chapters have damaged pages:', 'capitoli hanno pagine corrotte:'], create: ['Create', 'Crea'], noChapters: ['No chapters to merge here.', 'Qui non ci sono capitoli da unire.'],
+  damagedInside: ['chapters have damaged pages, which stop the merge:', 'capitoli hanno pagine corrotte, che fermano l’unione:'], create: ['Create', 'Crea'], noChapters: ['No chapters to merge here.', 'Qui non ci sono capitoli da unire.'],
   state_finishing: ['finishing', 'ultimi passi'], note_undone: ['not kept', 'non conservato'], job_undone: ['Undone merge', 'Unione annullata'], job_interrupted: ['Interrupted write', 'Scrittura interrotta'],
   err_unsupported: ['A rare kind of JPEG that can be read but not changed here.', 'Un tipo raro di JPEG, che qui si può leggere ma non modificare.'],
   err_nestedlibrary: ['A library cannot contain another one: remove the other first.', 'Una libreria non può contenerne un’altra: togli prima l’altra.'],

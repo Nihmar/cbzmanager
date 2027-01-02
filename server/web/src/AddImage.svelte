@@ -7,7 +7,8 @@
   import { num, t } from './i18n.svelte.js'
   import Picture from './Picture.svelte'
 
-  let { path, current, onadd, onclose } = $props()
+  // onadd may take its time; hint says what it does with the file.
+  let { path, current, hint = t('applyHint'), onadd, onclose } = $props()
 
   const sources = { mangadex: 'MangaDex', anilist: 'AniList', all: '', openverse: 'Openverse', wikimedia: 'Wikimedia Commons', openlibrary: 'Open Library', artic: 'Art Institute of Chicago', met: 'Metropolitan Museum', cleveland: 'Cleveland Museum of Art', wellcome: 'Wellcome Collection', nasa: 'NASA Images' }
   // svelte-ignore state_referenced_locally
@@ -41,8 +42,8 @@
   async function add() {
     busy = true
     const pic = await attempt(() => api('POST', 'edit/fetch', { path }, { url: picked.url }))
+    if (pic && !closed) await onadd(pic, replace)
     busy = false
-    if (pic && !closed) onadd(pic, replace)
   }
   const license = (l) => (['publisher', 'publicdomain', 'copyright', ''].includes(l) ? t('license_' + (l || 'none')) : l)
 </script>
@@ -87,7 +88,7 @@
     {/if}
     <label class="check"><input type="checkbox" bind:checked={replace} /> {t('replaceFirst')}</label>
     <button class="primary desk" disabled={!picked || busy} onclick={add}>{t(busy && picked ? 'working' : replace ? 'replaceIt' : 'addFront')}</button>
-    <p class="muted small">{t('applyHint')}</p>
+    <p class="muted small">{hint}</p>
   </aside>
 </div>
 {#if phone.current}

@@ -1,5 +1,6 @@
 import { MediaQuery } from 'svelte/reactivity'
 import { errorText, t } from './i18n.svelte.js'
+import { numbered } from './pages.js'
 
 // A phone, upright or on its side: App marks the page with a class, so that
 // styles and markup always agree.
@@ -99,6 +100,22 @@ export async function api(method, what, params = {}, body) {
   if (r.status === 401) app.login = true
   if (!r.ok) throw new Error(errorText((await r.json().catch(() => ({}))).error ?? `HTTP ${r.status}`))
   return r.status === 204 || r.status === 202 ? null : r.json()
+}
+
+// Saving over changes still waiting in the page editor would lose them.
+export async function noDraft(path) {
+  if ((await api('GET', 'edit', { path })).state) throw new Error(`${base(path)}: ${t('hasDraft')}`)
+}
+
+// saveFirst writes an archive again with the picture of make in front, or in the
+// place of its first page. etag is the file the user was looking at.
+export async function saveFirst(path, etag, make, replace = false) {
+  await noDraft(path)
+  const d = await api('GET', 'archive', { path })
+  if (d.file.etag !== etag) throw new Error(t('err_changed'))
+  const pic = await make()
+  const old = d.pages.map((p, n) => ({ n, name: p.name })).slice(replace ? 1 : 0)
+  await api('POST', 'edit/save', { path }, { etag, pages: numbered([{ picture: pic.picture, name: pic.ext }, ...old]) })
 }
 
 // attempt runs an action and shows its error instead of throwing it.

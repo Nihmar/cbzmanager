@@ -60,7 +60,7 @@ first start and printed once. For UI work run `npm run dev` next to the server.
 | `direction.go` | Reading direction of a series: found by page shape and genre, or chosen |
 | `opds.go` | OPDS 1.2 catalogue with page streaming, for reading apps |
 | `comicinfo.go` | Reading and writing `ComicInfo.xml`, unknown elements kept; one or many files |
-| `imagesearch.go` | Image search on nine sources and downloads from public addresses only |
+| `imagesearch.go` | Image search on ten sources and downloads from public addresses only |
 | `health.go` | What the index says needs attention, missing numbers, possible copies |
 | `copies.go` | Pages that are more than once in a series: the search, what to delete from each file |
 | `alike.go` | Pages that look like the chosen samples: a small sign of every page, the comparison |

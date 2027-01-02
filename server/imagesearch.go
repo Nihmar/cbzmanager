@@ -55,13 +55,25 @@ func newInternet() *internet {
 }
 
 func (n *internet) get(ctx context.Context, address string, limit int64) ([]byte, error) {
+	return n.ask(ctx, address, "", limit)
+}
+
+// ask posts the JSON in body, or only gets the address when there is none.
+func (n *internet) ask(ctx context.Context, address, body string, limit int64) ([]byte, error) {
 	u, err := url.Parse(address)
 	if err != nil || u.Scheme != "http" && u.Scheme != "https" || u.Host == "" {
 		return nil, userError("badaddress")
 	}
-	req, err := http.NewRequestWithContext(ctx, "GET", address, nil)
+	method := "GET"
+	if body != "" {
+		method = "POST"
+	}
+	req, err := http.NewRequestWithContext(ctx, method, address, strings.NewReader(body))
 	if err != nil {
 		return nil, userError("badaddress")
+	}
+	if body != "" {
+		req.Header.Set("Content-Type", "application/json")
 	}
 	req.Header.Set("User-Agent", userAgent)
 	res, err := n.client.Do(req)
@@ -100,8 +112,12 @@ type Found struct {
 }
 
 // fetchJSON decodes an answer into T.
-func fetchJSON[T any](ctx context.Context, n *internet, address string) (v T, err error) {
-	b, err := n.get(ctx, address, 8<<20)
+func fetchJSON[T any](ctx context.Context, n *internet, address string) (T, error) {
+	return postJSON[T](ctx, n, address, "")
+}
+
+func postJSON[T any](ctx context.Context, n *internet, address, body string) (v T, err error) {
+	b, err := n.ask(ctx, address, body, 8<<20)
 	if err == nil && json.Unmarshal(b, &v) != nil {
 		err = userError("badanswer")
 	}
@@ -111,9 +127,9 @@ func fetchJSON[T any](ctx context.Context, n *internet, address string) (v T, er
 type finder func(ctx context.Context, n *internet, q string) ([]Found, error)
 
 // The requests are those of src/uimgsrc.pas, except for
-// the Met, which has replaced its search.
+// the Met, which has replaced its search, and AniList, which is not there.
 var sources = map[string]finder{
-	"mangadex": mangaDex, "openverse": openverse, "wikimedia": wikimedia, "openlibrary": openLibrary, "artic": artInstitute,
+	"mangadex": mangaDex, "anilist": aniList, "openverse": openverse, "wikimedia": wikimedia, "openlibrary": openLibrary, "artic": artInstitute,
 	"met": metMuseum, "cleveland": cleveland, "wellcome": wellcome, "nasa": nasa,
 }
 
@@ -149,7 +165,7 @@ func (n *internet) search(ctx context.Context, name, q string) ([]Found, error) 
 	}
 	wg.Wait()
 	out := []Found{}
-	names := []string{"mangadex", "openlibrary", "openverse", "wikimedia", "met", "cleveland", "wellcome", "nasa"}
+	names := []string{"mangadex", "anilist", "openlibrary", "openverse", "wikimedia", "met", "cleveland", "wellcome", "nasa"}
 	for i := range searchLimit {
 		for _, name := range names {
 			if i < len(lists[name]) {
@@ -413,5 +429,32 @@ func mangaDex(ctx context.Context, n *internet, q string) (out []Found, err erro
 	}
 	// Best matching series first; within it the volumes are in order already.
 	slices.SortStableFunc(out, func(a, b Found) int { return cmp.Compare(rank[a.Page], rank[b.Page]) })
+	return out, err
+}
+
+// aniList has one cover for each series, webtoons included.
+func aniList(ctx context.Context, n *internet, q string) (out []Found, err error) {
+	words, err := url.QueryUnescape(q)
+	if err != nil {
+		return nil, err
+	}
+	body, _ := json.Marshal(map[string]any{"variables": map[string]string{"q": words},
+		"query": `query($q:String){Page(perPage:` + limitText + `){media(search:$q,type:MANGA){title{english romaji} startDate{year} coverImage{extraLarge large} siteUrl}}}`})
+	v, err := postJSON[struct {
+		Data struct {
+			Page struct {
+				Media []struct {
+					Title      struct{ English, Romaji string }
+					StartDate  struct{ Year int }
+					CoverImage struct{ ExtraLarge, Large string }
+					SiteURL    string
+				}
+			}
+		}
+	}](ctx, n, "https://graphql.anilist.co", string(body))
+	for _, m := range v.Data.Page.Media {
+		out = append(out, Found{Title: titled(cmp.Or(m.Title.English, m.Title.Romaji), strconv.Itoa(m.StartDate.Year), ""),
+			URL: m.CoverImage.ExtraLarge, Thumb: m.CoverImage.Large, Page: m.SiteURL, License: "publisher"})
+	}
 	return out, err
 }

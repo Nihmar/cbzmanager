@@ -2,7 +2,7 @@
   import '@fontsource/dela-gothic-one/latin-400.css'
   import '@fontsource/dela-gothic-one/latin-ext-400.css'
   import { untrack } from 'svelte'
-  import { api, app, attempt, base, link, live, phone, toast, url } from './app.svelte.js'
+  import { api, app, attempt, base, link, live, phone, saveFirst, toast, url } from './app.svelte.js'
   import { colours, drawCover, plain, styles } from './cover.js'
   import Header from './Header.svelte'
   import Icon from './Icon.svelte'
@@ -97,15 +97,11 @@
     for (const v of ready) { // one that fails does not stop the others
       busy = v.path
       try {
-        const draft = await api('GET', 'edit', { path: v.path })
-        if (draft.state) throw new Error(`${base(v.path)}: ${t('hasDraft')}`) // saving would lose it
-        const canvas = document.createElement('canvas')
-        paint(canvas, await load(pageOf(v)), v, Infinity)
-        const data = await new Promise((resolve) => canvas.toBlob(resolve, 'image/webp', 0.9))
-        const d = await api('GET', 'archive', { path: v.path })
-        if (d.file.etag !== v.etag) throw new Error(t('err_changed'))
-        const pic = await api('POST', 'edit/add', { path: v.path }, data)
-        await api('POST', 'edit/save', { path: v.path }, { etag: v.etag, pages: [{ picture: pic.picture, name: 'zcover' + pic.ext }, ...d.pages.map((x, n) => ({ n, name: x.name }))] })
+        await saveFirst(v.path, v.etag, async () => {
+          const canvas = document.createElement('canvas')
+          paint(canvas, await load(pageOf(v)), v, Infinity)
+          return api('POST', 'edit/add', { path: v.path }, await new Promise((resolve) => canvas.toBlob(resolve, 'image/webp', 0.9)))
+        })
         done++
       } catch (e) { failed = e.message }
       if (p !== path) break

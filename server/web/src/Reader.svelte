@@ -95,6 +95,10 @@
     if (to >= data.pages.length) return file(data.next)
     show(to)
   }
+  // The address follows once the strip rests: changing it at every page of a quick
+  // swipe is slow, and browsers refuse it after a while.
+  let rest
+  onDestroy(() => clearTimeout(rest))
   function moved(d, i, p) { // the strip was scrolled, maybe into the next file
     looking = false
     part = p
@@ -102,7 +106,8 @@
     // The route at once too: with the old one the old file would load again.
     app.route = { name: 'read', path: d.file.path, n: i }
     data = d
-    location.replace(link('read', { path: d.file.path, n: i }))
+    clearTimeout(rest)
+    rest = setTimeout(() => history.replaceState(history.state, '', link('read', { path: app.route.path, n: app.route.n })), 300)
   }
   // Pages side by side are as high as the higher one.
   let natural = $derived.by(() => {

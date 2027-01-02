@@ -15,12 +15,15 @@ import (
 func TestOtherSources(t *testing.T) {
 	n := &internet{&http.Client{Transport: answers{
 		"openverse.org": `{"results":[{"title":"O","url":"u","thumbnail":"t","foreign_landing_url":"p","license":"by"},{"title":"no address"}]}`,
+		"anilist.co": `{"data":{"Page":{"media":[{"title":{"english":null,"romaji":"R"},"startDate":{"year":2018},"coverImage":{"extraLarge":"x","large":"l"},"siteUrl":"p"},
+			{"title":{"english":"E","romaji":"F"},"startDate":{"year":null},"coverImage":{"extraLarge":"y","large":"m"},"siteUrl":"s"}]}}}`,
 		"artic.edu": `{"data":[{"id":1,"title":"A","artist_title":"B","date_display":"1890","image_id":"i","is_public_domain":true},
 			{"id":2,"image_id":"j"},{"id":3,"title":"no picture"}]}`,
 		"clevelandart.org":       `{"data":[{"title":"C","creation_date":"1700","url":"p","share_license_status":"CC0","creators":[{"description":"D"}],"images":{"web":{"url":"w"},"print":{"url":"q"}}},{"title":"E","images":{"web":{"url":"w2"}}}]}`,
 		"wellcomecollection.org": `{"results":[{"id":"x1","title":"W","thumbnail":{"url":"https://i/thumbs/b1/full/!200,200/0/default.jpg","license":{"label":"PDM"}}},{"id":"x2","title":"V","thumbnail":{"url":"https://plain"}}]}`,
 	}}}
 	for name, want := range map[string][]Found{
+		"anilist":   {{"anilist", "R (2018)", "x", "l", "p", "publisher"}, {"anilist", "E", "y", "m", "s", "publisher"}},
 		"openverse": {{"openverse", "O", "u", "t", "p", "by"}},
 		"artic": {{"artic", "A (1890) - B", "https://www.artic.edu/iiif/2/i/full/843,/0/default.jpg", "https://www.artic.edu/iiif/2/i/full/200,/0/default.jpg", "https://www.artic.edu/artworks/1", "publicdomain"},
 			{"artic", "?", "https://www.artic.edu/iiif/2/j/full/843,/0/default.jpg", "https://www.artic.edu/iiif/2/j/full/200,/0/default.jpg", "https://www.artic.edu/artworks/2", "copyright"}},
@@ -89,7 +92,12 @@ func TestRequestsSayNothingAboutTheUser(t *testing.T) {
 	seen := 0
 	n := &internet{&http.Client{Transport: transport(func(r *http.Request) (*http.Response, error) {
 		seen++
-		if len(r.Header) != 1 || r.Header.Get("User-Agent") != userAgent || r.URL.Scheme != "https" || !strings.Contains(r.URL.RawQuery, "two+words") {
+		words, headers := strings.Contains(r.URL.RawQuery, "two+words"), 1
+		if r.Method == "POST" {
+			body, _ := io.ReadAll(r.Body)
+			words, headers = strings.Contains(string(body), `"two words"`), 2 // the type of the body
+		}
+		if len(r.Header) != headers || r.Header.Get("User-Agent") != userAgent || r.URL.Scheme != "https" || !words {
 			t.Errorf("%s %v", r.URL, r.Header)
 		}
 		w := httptest.NewRecorder()

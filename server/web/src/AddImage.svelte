@@ -9,7 +9,7 @@
 
   let { path, current, onadd, onclose } = $props()
 
-  const sources = { mangadex: 'MangaDex', all: '', openverse: 'Openverse', wikimedia: 'Wikimedia Commons', openlibrary: 'Open Library', artic: 'Art Institute of Chicago', met: 'Metropolitan Museum', cleveland: 'Cleveland Museum of Art', wellcome: 'Wellcome Collection', nasa: 'NASA Images' }
+  const sources = { mangadex: 'MangaDex', anilist: 'AniList', all: '', openverse: 'Openverse', wikimedia: 'Wikimedia Commons', openlibrary: 'Open Library', artic: 'Art Institute of Chicago', met: 'Metropolitan Museum', cleveland: 'Cleveland Museum of Art', wellcome: 'Wellcome Collection', nasa: 'NASA Images' }
   // svelte-ignore state_referenced_locally
   let q = $state(base(path).replace(/\.[^.]*$/, '').replace(/( V\d+| - [^-]*)$/, ''))
   let source = $state(localStorage.imageSource ?? 'mangadex')

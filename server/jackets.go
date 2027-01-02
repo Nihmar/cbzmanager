@@ -6,6 +6,7 @@ import (
 	"image"
 	"image/jpeg"
 	"net/http"
+	"path/filepath"
 	"slices"
 	"sync"
 )
@@ -39,6 +40,63 @@ func (a *App) jackets(series string) ([]Jacket, error) {
 		}
 	}
 	return slices.DeleteFunc(out, func(j Jacket) bool { return !isCBZ(j.Path) }), nil // a CBR cannot be changed
+}
+
+// Front is the page a series shows itself with: the first of its first volume.
+type Front struct {
+	Name  string `json:"name"`
+	Path  string `json:"path"`
+	File  string `json:"file"`
+	Etag  string `json:"etag"`
+	Cover bool   `json:"cover"` // it looks like a cover
+}
+
+func (a *App) fronts() ([]Front, error) {
+	rows, err := a.db.Query(`SELECT series, path, mtime, size FROM (
+			SELECT *, ROW_NUMBER() OVER (PARTITION BY series ORDER BY ` + coverOrder + `) AS place FROM files)
+		WHERE place = 1 ORDER BY series`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Front{}
+	for rows.Next() {
+		var f Front
+		var mtime, size int64
+		if err := rows.Scan(&f.Path, &f.File, &mtime, &size); err != nil {
+			return nil, err
+		}
+		if isCBZ(f.File) { // a CBR cannot be changed
+			f.Name, f.Etag = filepath.Base(f.Path), makeEtag(mtime, size)
+			out = append(out, f)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rows.Close()
+	doubtful := []int{}
+	for i, m := range a.gradeAll(len(out), func(i int) (string, int) { return out[i].File, coverPage }) {
+		if m == nil || colourOf(m) == 0 {
+			continue
+		}
+		out[i].Cover = coverShaped(m.Bounds())
+		if b := m.Bounds(); max(b.Dy()-b.Dx()*440/300, b.Dx()*440/300-b.Dy()) <= 2 {
+			doubtful = append(doubtful, i)
+		}
+	}
+	// These may be cut out of a jacket or of a strip: the whole page tells.
+	for k, m := range a.gradeAll(len(doubtful), func(k int) (string, int) { return out[doubtful[k]].File, 0 }) {
+		out[doubtful[k]].Cover = m != nil && coverShaped(m.Bounds())
+	}
+	return out, nil
+}
+
+// coverShaped leaves out the strips of the webtoons, most of them cut at 1.6
+// times their width, and the banners of who translated. Measured on the first
+// pages of 1251 series.
+func coverShaped(b image.Rectangle) bool {
+	return b.Dy()*100 < b.Dx()*159 && b.Dx()*10 < b.Dy()*26
 }
 
 // gradeAll gets many small pictures at once; nil for those that cannot be made.
@@ -178,6 +236,7 @@ func (a *App) jacketRoutes(api *http.ServeMux) {
 		}
 		return a.jackets(p)
 	}))
+	api.HandleFunc("GET /api/fronts", reply(func(*http.Request) (any, error) { return a.fronts() }))
 	api.HandleFunc("GET /api/drawings", reply(func(r *http.Request) (any, error) {
 		p, err := a.queryPath(r)
 		if err != nil {

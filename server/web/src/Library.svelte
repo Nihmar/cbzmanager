@@ -141,6 +141,7 @@
   {@render box()}
   <a class="button" href={link('shelf')} title={t('shelfSub')}><Icon name="lib" /> {t('shelf')}</a>
   <a class="button" href={link('map')} title={t('mapSub')}><Icon name="num" /> {t('map')}</a>
+  <a class="button" href={link('fronts')} title={t('frontsSub')}><Icon name="img" /> {t('fronts')}</a>
   <button onclick={rescan} disabled={!data || data.scanning}><Icon name="rev" /> {t(data?.scanning ? 'scanning' : 'rescan')}</button>
   {#snippet compact()}
     {#if searching}{@render box()}{/if}

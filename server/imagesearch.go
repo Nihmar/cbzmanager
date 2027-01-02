@@ -17,6 +17,7 @@ import (
 	"sync"
 	"syscall"
 	"time"
+	"unicode"
 )
 
 const (
@@ -439,12 +440,13 @@ func aniList(ctx context.Context, n *internet, q string) (out []Found, err error
 		return nil, err
 	}
 	body, _ := json.Marshal(map[string]any{"variables": map[string]string{"q": words},
-		"query": `query($q:String){Page(perPage:` + limitText + `){media(search:$q,type:MANGA){title{english romaji} startDate{year} coverImage{extraLarge large} siteUrl}}}`})
+		"query": `query($q:String){Page(perPage:` + limitText + `){media(search:$q,type:MANGA){title{english romaji} synonyms startDate{year} coverImage{extraLarge large} siteUrl}}}`})
 	v, err := postJSON[struct {
 		Data struct {
 			Page struct {
 				Media []struct {
 					Title      struct{ English, Romaji string }
+					Synonyms   []string
 					StartDate  struct{ Year int }
 					CoverImage struct{ ExtraLarge, Large string }
 					SiteURL    string
@@ -453,8 +455,24 @@ func aniList(ctx context.Context, n *internet, q string) (out []Found, err error
 		}
 	}](ctx, n, "https://graphql.anilist.co", string(body))
 	for _, m := range v.Data.Page.Media {
-		out = append(out, Found{Title: titled(cmp.Or(m.Title.English, m.Title.Romaji), strconv.Itoa(m.StartDate.Year), ""),
+		title := cmp.Or(m.Title.English, m.Title.Romaji)
+		for _, t := range append(m.Synonyms, m.Title.Romaji) { // the name the user knows it by
+			if onlyLetters(t) == onlyLetters(words) && onlyLetters(title) != onlyLetters(words) {
+				title = t
+			}
+		}
+		out = append(out, Found{Title: titled(title, strconv.Itoa(m.StartDate.Year), ""),
 			URL: m.CoverImage.ExtraLarge, Thumb: m.CoverImage.Large, Page: m.SiteURL, License: "publisher"})
 	}
 	return out, err
+}
+
+// onlyLetters tells whether two titles are the same whatever their signs.
+func onlyLetters(s string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			return unicode.ToLower(r)
+		}
+		return -1
+	}, s)
 }

@@ -41,6 +41,7 @@ func TestServer(t *testing.T) {
 		"p2.png": pngPage(t, 800, 1200, color.Black),
 		"p1.png": pngPage(t, 800, 1200, color.RGBA{255, 0, 0, 255}),
 	})
+	writeCBZ(t, filepath.Join(root, "Pluto", "Pluto - 0001.cbz"), map[string]string{"1.gif": "GIF89a"})
 	if err := os.Symlink(l.dataDir, filepath.Join(root, "link")); err != nil {
 		t.Fatal(err)
 	}

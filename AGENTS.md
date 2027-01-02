@@ -81,7 +81,9 @@ first start and printed once. For UI work run `npm run dev` next to the server.
 Decisions:
 
 - **Archives are built and verified in RAM**, never through temporary files.
-  The original then moves to the trash and the new file is written.
+  The original then moves to the trash and the new file is written. What was
+  written is read back from the disk, not from memory (`uncached`): an SMB share
+  would otherwise answer with what the PC just sent.
 - **Trash with 30-day restore** replaces the `_OLD.cbz` backups: originals are
   renamed into `.cbzmanager-trash` on the same disk before the new file is
   written, and a row stored beforehand lets the next start undo an interrupted

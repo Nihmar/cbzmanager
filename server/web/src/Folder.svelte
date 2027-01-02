@@ -1,6 +1,7 @@
 <script>
   import { onDestroy, untrack } from 'svelte'
-  import { api, app, ask, attempt, base, folderActions, go, link, live, phone, shortName, url } from './app.svelte.js'
+  import { api, app, ask, attempt, base, folderActions, go, link, live, noDraft, phone, saveFirst, shortName, url } from './app.svelte.js'
+  import AddImage from './AddImage.svelte'
   import Direction from './Direction.svelte'
   import Header from './Header.svelte'
   import Icon from './Icon.svelte'
@@ -16,6 +17,7 @@
   let folder = $state.raw(null)
   let error = $state('')
   let menu = $state(null)
+  let covering = $state.raw(null) // the file a cover is looked for
   let panel = $state('') // the operation being set up
   const sel = new Selection()
   onDestroy(() => sel.stop())
@@ -42,7 +44,7 @@
   }
   $effect(() => {
     // Its own answer must not start it again.
-    if (untrack(() => folder)?.path !== path) { folder = null; panel = ''; sel.stop() }
+    if (untrack(() => folder)?.path !== path) { folder = covering = null; panel = ''; sel.stop() }
     live.changes
     load(path)
   })
@@ -70,6 +72,16 @@
   async function rename(f) {
     const name = await ask({ title: 'rename', input: f.name, label: 'newName', ok: 'rename' })
     if (name && name !== f.name && (await attempt(() => api('POST', 'rename', {}, { path: f.path, name })))) load(path)
+  }
+  function uncover() {
+    covering = null
+    document.title = `${folder.name} · cbzmanager` // the header below was never redrawn
+  }
+  async function addCover(pic, replace) {
+    const f = covering
+    if (!(await attempt(() => saveFirst(f.path, f.etag, () => pic, replace), t('saved')))) return
+    if (covering === f) uncover()
+    load(path)
   }
   async function trash() {
     const text = `${chosen.length === 1 ? chosen[0].name : count(chosen.length, 'file', 'files')} (${size(chosen.reduce((n, f) => n + f.size, 0))}). ${t('recoverable')}`
@@ -123,7 +135,7 @@
   ] })
   // What the bar of the selection does not show already.
   const pickedMenu = () => (menu = { title: count(chosen.length, 'selectedOne', 'selected'), items: [
-    ...(chosen.length === 1 ? actions(chosen[0]).filter((a) => ['open', 'read', 'download', 'copyPath', 'rename', 'manageInfo'].includes(a.label)) : []),
+    ...(chosen.length === 1 ? actions(chosen[0]).filter((a) => ['open', 'read', 'download', 'copyPath', 'rename', 'coverNet', 'manageInfo'].includes(a.label)) : []),
     ...operate(['validate', 'webp', ...(chosen.length === 1 ? ['rename'] : [])]),
     ...tools.slice(0, 2).map((x, i) => ({ ...x, line: !i })),
     ...marks().slice(0, 2).map((m, i) => ({ ...m, line: !i })),
@@ -140,6 +152,7 @@
     { label: 'download', icon: 'down', href: url('download', { path: f.path }) },
     ...(navigator.clipboard ? [{ label: 'copyPath', icon: 'file', run: () => copy(f) }] : []),
     { label: 'rename', icon: 'edit', key: 'F2', run: () => rename(f) },
+    ...(isCbr(f) ? [] : [{ label: 'coverNet', icon: 'net', run: async () => { if (await attempt(() => noDraft(f.path))) covering = f } }]),
     { label: 'manageInfo', icon: 'info', run: () => go('comicinfo', { path: f.path }) },
     ...marks(),
     ...operate(),
@@ -153,7 +166,7 @@
   }
 
   function keydown(e) {
-    if (e.target.closest('input, select, textarea, dialog') || menu) return
+    if (e.target.closest('input, select, textarea, dialog') || menu || covering) return
     if (e.key === 'a' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); sel.set(order) }
     else if (e.key === 'Escape') sel.clear()
     else if (e.key === ' ' && chosen.length === 1 && !e.target.closest('button:not(.tile), a')) { e.preventDefault(); read(chosen[0]) }
@@ -270,9 +283,18 @@
   </div>
 {/if}
 
+{#if covering}
+  <dialog class="cover" {@attach (el) => el.showModal()} onclose={uncover} aria-label={t('addCover')}>
+    <AddImage path={covering.path} current={url('thumb', { path: covering.path, n: 0, v: covering.etag })} hint={t('coverNetHint')} onadd={addCover} onclose={uncover} />
+  </dialog>
+{/if}
 {#if menu}<Menu {...menu} onclose={() => (menu = null)} />{/if}
 
 <style>
+  .cover { width: min(1200px, 100vw - 64px); height: calc(100dvh - 64px); padding: 0; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 6px; }
+  .cover[open] { display: flex; flex-direction: column; }
+  .cover::backdrop { background: rgb(0 0 0 / 0.6); }
+  :global(.phone) .cover { width: 100%; max-width: none; height: 100%; max-height: none; padding-bottom: var(--foot); border: 0; border-radius: 0; }
   .bar { position: sticky; top: 0; z-index: 5; padding: 10px 24px; background: var(--panel); border-bottom: 1px solid var(--line); }
   .bar button[aria-pressed='true'] { border-color: var(--accent); }
   .split { display: flex; align-items: flex-start; }
